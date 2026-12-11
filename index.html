@@ -19,6 +19,18 @@
       cursor: grab;
     }
     .char-node:active { cursor: grabbing; }
+    mark.search-hit {
+      background-color: #fde047;
+      padding: 1px 3px;
+      border-radius: 3px;
+      transition: background-color 0.2s;
+    }
+    mark.search-hit.active-hit {
+      background-color: #fb923c;
+      color: #fff;
+      font-weight: 700;
+      box-shadow: 0 0 0 2px #ea580c;
+    }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
   </style>
@@ -142,19 +154,22 @@
         <div id="loreList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
       </section>
 
-      <!-- [탭 3] 과거 원고 보관함 (HWP 복붙 & 전문 검색) -->
+      <!-- [탭 3] 과거 원고 보관함 (HWP 복붙 & 전문 검색 + 문피아 글자수 + 모바일 미리보기) -->
       <section id="view-manuscript" class="hidden space-y-4">
         <div class="flex flex-wrap gap-2 justify-between items-center bg-white p-3 rounded-xl shadow-sm border border-slate-200">
           <div class="flex flex-wrap gap-2 flex-1 items-center">
-            <input id="msSearch" oninput="renderManuscripts()" type="text" placeholder="과거 원고 본문 내 키워드/인물/사건 검색..." class="border rounded-lg px-3 py-1.5 text-sm w-full sm:w-80" />
-            <span id="msCount" class="text-xs text-slate-500"></span>
+            <div class="relative w-full sm:w-80">
+              <input id="msSearch" oninput="handleMsSearch()" type="text" placeholder="과거 원고 본문 내 키워드/인물/사건 검색..." class="border rounded-lg pl-3 pr-8 py-1.5 text-sm w-full focus:outline-none focus:border-indigo-500" />
+              <button onclick="clearMsSearch()" id="msClearBtn" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-bold">✕</button>
+            </div>
+            <span id="msCount" class="text-xs text-slate-500 font-medium"></span>
           </div>
           <button onclick="openEpModal('manuscript')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-3.5 py-1.5 rounded-lg">+ 회차 원고 등록 (HWP 복붙)</button>
         </div>
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div id="msList" class="space-y-2 max-h-[70vh] overflow-y-auto pr-1"></div>
-          <div id="msViewer" class="lg:col-span-2 bg-white rounded-xl p-5 shadow-sm border border-slate-200 min-h-[50vh]">
-            <p class="text-sm text-slate-400 text-center mt-20">왼쪽 목록에서 회차를 선택하거나 키워드를 검색해 내용을 확인하세요.</p>
+          <div id="msList" class="space-y-2 max-h-[72vh] overflow-y-auto pr-1"></div>
+          <div id="msViewer" class="lg:col-span-2 bg-white rounded-xl p-5 shadow-sm border border-slate-200 min-h-[55vh] flex flex-col">
+            <p class="text-sm text-slate-400 text-center my-auto">왼쪽 목록에서 회차를 선택하거나 키워드를 검색해 내용을 확인하세요.</p>
           </div>
         </div>
       </section>
@@ -212,6 +227,38 @@
       </section>
 
     </main>
+  </div>
+
+  <!-- [모달] 모바일 뷰어 미리보기 팝업 -->
+  <div id="mobilePreviewModal" class="fixed inset-0 bg-slate-950/75 z-50 hidden flex items-center justify-center p-3">
+    <div class="bg-slate-900 rounded-[2.4rem] p-3 shadow-2xl border-4 border-slate-700 w-[390px] max-w-full flex flex-col">
+      <!-- 상단 노치/상태바 -->
+      <div class="flex justify-between items-center px-4 py-1.5 text-[11px] text-slate-300">
+        <span class="font-semibold">📱 모바일 뷰어 미리보기</span>
+        <button onclick="closeModal('mobilePreviewModal')" class="text-slate-300 hover:text-white font-bold text-sm px-1.5">✕</button>
+      </div>
+      <!-- 폰 내부 스크린 -->
+      <div id="phoneScreen" class="bg-white text-slate-900 rounded-[1.8rem] overflow-hidden flex flex-col h-[76vh]">
+        <!-- 뷰어 컨트롤 바 -->
+        <div class="px-3.5 py-2.5 border-b border-slate-200 flex items-center justify-between gap-1 bg-slate-50/90 text-xs">
+          <span id="mpStats" class="font-bold text-indigo-600 text-[11px]"></span>
+          <div class="flex items-center gap-1">
+            <button onclick="setPhoneTheme('light')" class="w-5 h-5 rounded-full bg-white border border-slate-400" title="화이트"></button>
+            <button onclick="setPhoneTheme('sepia')" class="w-5 h-5 rounded-full bg-[#f6f1e7] border border-amber-400" title="미색(종이)"></button>
+            <button onclick="setPhoneTheme('dark')" class="w-5 h-5 rounded-full bg-slate-900 border border-slate-500" title="다크"></button>
+            <span class="mx-0.5 text-slate-300">|</span>
+            <button onclick="changePhoneFont(-1)" class="px-1.5 py-0.5 border rounded bg-white text-slate-700 font-bold">가-</button>
+            <button onclick="changePhoneFont(1)" class="px-1.5 py-0.5 border rounded bg-white text-slate-700 font-bold">가+</button>
+          </div>
+        </div>
+        <!-- 실제 본문 스크롤 영역 -->
+        <div id="phoneBody" class="flex-1 overflow-y-auto px-5 py-5 leading-[1.85] text-[15px] tracking-[-0.01em] whitespace-pre-line"></div>
+      </div>
+      <!-- 하단 홈 인디케이터 -->
+      <div class="pt-2 pb-0.5 flex justify-center">
+        <div class="w-28 h-1 bg-slate-600 rounded-full"></div>
+      </div>
+    </div>
   </div>
 
   <!-- [모달] 새 작품 등록 -->
@@ -296,7 +343,10 @@
   <!-- [모달] 과거 원고(HWP 복붙) / 에피소드 기획 등록 -->
   <div id="epModal" class="fixed inset-0 bg-slate-900/60 z-40 hidden flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-2xl w-full p-5 shadow-xl space-y-3 max-h-[92vh] overflow-y-auto">
-      <h3 id="epModalTitle" class="font-bold text-base">회차 원고 등록</h3>
+      <div class="flex justify-between items-center">
+        <h3 id="epModalTitle" class="font-bold text-base">회차 원고 등록</h3>
+        <span id="liveCharCount" class="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">문피아 기준: 0쪽 · 0자</span>
+      </div>
       <input type="hidden" id="eId" />
       <input type="hidden" id="eType" />
       <div class="grid grid-cols-3 gap-2">
@@ -304,7 +354,7 @@
         <input id="eTitle" type="text" placeholder="소제목 (예: 강호 출도)" class="col-span-2 border rounded-lg px-3 py-2 text-sm" />
       </div>
       <input id="eSummary" type="text" placeholder="핵심 요약 / 주요 등장인물 / 복선 메모" class="w-full border rounded-lg px-3 py-2 text-sm" />
-      <textarea id="eContent" rows="12" placeholder="한글(HWP)에서 Ctrl+A → Ctrl+C 한 원고 본문이나 상세 기획 내용을 그대로 붙여넣으세요." class="w-full border rounded-lg px-3 py-2 text-sm leading-relaxed"></textarea>
+      <textarea id="eContent" oninput="updateLiveCharCount()" rows="12" placeholder="한글(HWP)에서 Ctrl+A → Ctrl+C 한 원고 본문이나 상세 기획 내용을 그대로 붙여넣으세요." class="w-full border rounded-lg px-3 py-2 text-sm leading-relaxed"></textarea>
       <div class="flex justify-end gap-2">
         <button onclick="closeModal('epModal')" class="px-3 py-1.5 text-sm text-slate-500">취소</button>
         <button onclick="saveEp()" class="bg-indigo-600 text-white px-4 py-1.5 rounded-lg text-sm font-semibold">저장</button>
@@ -321,6 +371,27 @@
   let lores = [];
   let episodes = [];
   let relations = [];
+
+  // 원고 검색 & 모바일 미리보기 상태 변수
+  let selectedMsId = null;
+  let currentHitIndex = 0;
+  let totalHits = 0;
+  let phoneFontSize = 15;
+
+  // 문피아 기준 글자수 계산 (공백 포함, 줄바꿈 제외) & 쪽수 계산 (약 460자당 1쪽 기준)
+  function getMunpiaStats(text) {
+    if (!text) return { chars: 0, pages: 0 };
+    const clean = text.replace(/\r?\n/g, '');
+    const chars = clean.length;
+    const pages = chars === 0 ? 0 : Math.max(1, Math.round(chars / 462));
+    return { chars, pages };
+  }
+
+  function updateLiveCharCount() {
+    const val = document.getElementById('eContent').value;
+    const st = getMunpiaStats(val);
+    document.getElementById('liveCharCount').textContent = `문피아 기준: ${st.pages}쪽 · ${st.chars.toLocaleString()}자`;
+  }
 
   // 초기화
   window.addEventListener('DOMContentLoaded', async () => {
@@ -414,6 +485,7 @@
   async function selectWork(id) {
     if (!id) return;
     currentWorkId = id;
+    selectedMsId = null;
     localStorage.setItem('ns_last_work', id);
     await loadAllWorkData();
   }
@@ -638,48 +710,177 @@
     await loadAllWorkData();
   }
 
-  // 3. 과거 원고(HWP) & 4. 에피소드 기획
-  function renderManuscripts() {
+  // 3. 과거 원고(HWP) & 자동 스크롤 점프 검색 & 문피아 글자수 & 모바일 뷰어
+  function handleMsSearch() {
+    const q = document.getElementById('msSearch').value.trim();
+    document.getElementById('msClearBtn').classList.toggle('hidden', !q);
+    renderManuscripts();
+
+    const list = getFilteredManuscripts();
+    if (q && list.length > 0) {
+      const stillMatches = list.find(e => e.id === selectedMsId);
+      const targetId = stillMatches ? selectedMsId : list[0].id;
+      viewManuscript(targetId);
+    } else if (selectedMsId) {
+      viewManuscript(selectedMsId);
+    }
+  }
+
+  function clearMsSearch() {
+    document.getElementById('msSearch').value = '';
+    handleMsSearch();
+  }
+
+  function getFilteredManuscripts() {
     const q = document.getElementById('msSearch').value.trim().toLowerCase();
-    const list = episodes.filter(e => e.ep_type === 'manuscript' && (
+    return episodes.filter(e => e.ep_type === 'manuscript' && (
       !q || `${e.ep_number}화 ${e.title} ${e.summary} ${e.content}`.toLowerCase().includes(q)
     ));
+  }
+
+  function getSnippetHtml(content, q) {
+    if (!q || !content) return '';
+    const idx = content.toLowerCase().indexOf(q.toLowerCase());
+    if (idx === -1) return '';
+    const start = Math.max(0, idx - 32);
+    const end = Math.min(content.length, idx + q.length + 48);
+    const raw = (start > 0 ? '…' : '') + content.slice(start, end).replace(/\s+/g, ' ') + (end < content.length ? '…' : '');
+    const re = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+    return escapeHtml(raw).replace(re, '<mark class="bg-amber-200 font-bold px-0.5 rounded">$1</mark>');
+  }
+
+  function renderManuscripts() {
+    const q = document.getElementById('msSearch').value.trim();
+    const list = getFilteredManuscripts();
     document.getElementById('msCount').textContent = `총 ${list.length}화`;
-    document.getElementById('msList').innerHTML = list.map(e => `
-      <div onclick="viewManuscript('${e.id}')" class="bg-white hover:bg-indigo-50/50 cursor-pointer p-3 rounded-xl border border-slate-200 transition">
-        <div class="flex justify-between items-center">
-          <span class="font-bold text-sm text-slate-900">${e.ep_number ? e.ep_number + '화.' : ''} ${e.title || '무제'}</span>
-          <span class="text-[11px] text-slate-400">${(e.content || '').length.toLocaleString()}자</span>
+    document.getElementById('msList').innerHTML = list.map(e => {
+      const isSelected = e.id === selectedMsId;
+      const snippet = getSnippetHtml(e.content, q);
+      const st = getMunpiaStats(e.content);
+      return `
+        <div onclick="viewManuscript('${e.id}')" class="cursor-pointer p-3 rounded-xl border transition ${isSelected ? 'bg-indigo-50 border-indigo-500 ring-1 ring-indigo-500' : 'bg-white hover:bg-slate-50 border-slate-200'}">
+          <div class="flex justify-between items-center gap-2">
+            <span class="font-bold text-sm text-slate-900 truncate">${e.ep_number ? e.ep_number + '화.' : ''} ${e.title || '무제'}</span>
+            <span class="text-[11px] text-slate-500 font-medium whitespace-nowrap">${st.pages}쪽 · ${st.chars.toLocaleString()}자</span>
+          </div>
+          ${e.summary ? `<p class="text-xs text-slate-500 mt-1 line-clamp-1">${e.summary}</p>` : ''}
+          ${snippet ? `<p class="text-[11px] text-slate-700 bg-amber-50/80 border border-amber-200/70 rounded px-2 py-1 mt-1.5 leading-relaxed">${snippet}</p>` : ''}
         </div>
-        ${e.summary ? `<p class="text-xs text-slate-500 mt-1 line-clamp-1">${e.summary}</p>` : ''}
-      </div>
-    `).join('') || '<p class="text-xs text-slate-400 text-center py-8">등록된 원고가 없습니다.</p>';
+      `;
+    }).join('') || '<p class="text-xs text-slate-400 text-center py-8">일치하는 원고가 없습니다.</p>';
   }
 
   function viewManuscript(id) {
     const e = episodes.find(x => x.id === id);
     if (!e) return;
+    selectedMsId = id;
+    renderManuscripts();
+
+    const st = getMunpiaStats(e.content);
     const q = document.getElementById('msSearch').value.trim();
     let bodyHtml = escapeHtml(e.content || '');
+    let matchCount = 0;
+
     if (q) {
       const re = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
-      bodyHtml = bodyHtml.replace(re, '<mark class="bg-amber-300 px-0.5 rounded">$1</mark>');
+      bodyHtml = bodyHtml.replace(re, (m) => {
+        matchCount++;
+        return `<mark class="search-hit" data-hit-idx="${matchCount - 1}">${m}</mark>`;
+      });
     }
+
+    totalHits = matchCount;
+    currentHitIndex = 0;
+
+    const navControls = q && matchCount > 0 ? `
+      <div class="flex items-center gap-1.5 bg-amber-50 border border-amber-300 px-2.5 py-1 rounded-lg text-xs">
+        <span class="font-bold text-amber-900" id="hitCounter">1 / ${matchCount}건</span>
+        <button onclick="jumpHit(-1)" class="px-1.5 py-0.5 bg-white hover:bg-amber-100 border border-amber-300 rounded font-bold text-amber-900" title="이전 위치">▲</button>
+        <button onclick="jumpHit(1)" class="px-1.5 py-0.5 bg-white hover:bg-amber-100 border border-amber-300 rounded font-bold text-amber-900" title="다음 위치">▼</button>
+      </div>
+    ` : '';
+
     document.getElementById('msViewer').innerHTML = `
-      <div class="flex justify-between items-start border-b pb-3 mb-4">
+      <div class="flex flex-wrap justify-between items-start gap-2 border-b pb-3 mb-3">
         <div>
-          <h3 class="text-lg font-bold text-slate-900">${e.ep_number ? e.ep_number + '화.' : ''} ${e.title || '무제'}</h3>
-          ${e.summary ? `<p class="text-xs text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded mt-1">📌 ${e.summary}</p>` : ''}
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-lg font-bold text-slate-900">${e.ep_number ? e.ep_number + '화.' : ''} ${e.title || '무제'}</h3>
+            <span class="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+              문피아 기준 ${st.pages}쪽 · ${st.chars.toLocaleString()}자
+            </span>
+          </div>
+          ${e.summary ? `<p class="text-xs text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded mt-1.5 inline-block">📌 ${e.summary}</p>` : ''}
         </div>
-        <div class="flex gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          ${navControls}
+          <button onclick="openMobilePreview('${e.id}')" class="px-2.5 py-1 bg-indigo-600 text-white hover:bg-indigo-700 font-semibold rounded">📱 모바일 보기</button>
           <button onclick="editEp('${e.id}')" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded">수정</button>
           <button onclick="deleteEp('${e.id}')" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded">삭제</button>
         </div>
       </div>
-      <div class="text-sm text-slate-800 whitespace-pre-line leading-7 max-h-[60vh] overflow-y-auto pr-2">${bodyHtml}</div>
+      <div id="msBodyScroll" class="text-sm text-slate-800 whitespace-pre-line leading-7 max-h-[62vh] overflow-y-auto pr-2 scroll-smooth">${bodyHtml}</div>
     `;
+
+    if (q && matchCount > 0) {
+      setTimeout(() => focusHit(0), 30);
+    }
   }
 
+  function jumpHit(delta) {
+    if (totalHits === 0) return;
+    currentHitIndex = (currentHitIndex + delta + totalHits) % totalHits;
+    focusHit(currentHitIndex);
+  }
+
+  function focusHit(idx) {
+    const container = document.getElementById('msBodyScroll');
+    if (!container) return;
+    const hits = container.querySelectorAll('mark.search-hit');
+    if (!hits.length) return;
+
+    hits.forEach(el => el.classList.remove('active-hit'));
+    const target = hits[idx];
+    target.classList.add('active-hit');
+
+    const counter = document.getElementById('hitCounter');
+    if (counter) counter.textContent = `${idx + 1} / ${totalHits}건`;
+
+    const targetTop = target.offsetTop - container.offsetTop;
+    container.scrollTo({
+      top: Math.max(0, targetTop - container.clientHeight / 2 + 20),
+      behavior: 'smooth'
+    });
+  }
+
+  // 📱 모바일 뷰어 미리보기 팝업
+  function openMobilePreview(id) {
+    const e = episodes.find(x => x.id === id);
+    if (!e) return;
+    const st = getMunpiaStats(e.content);
+    document.getElementById('mpStats').textContent = `${st.pages}쪽 · ${st.chars.toLocaleString()}자`;
+    const titleHeader = `<div class="font-bold text-base mb-4 pb-3 border-b border-current/15">${e.ep_number ? e.ep_number + '화. ' : ''}${escapeHtml(e.title || '무제')}</div>`;
+    document.getElementById('phoneBody').innerHTML = titleHeader + escapeHtml(e.content || '');
+    document.getElementById('phoneBody').scrollTop = 0;
+    document.getElementById('mobilePreviewModal').classList.remove('hidden');
+  }
+
+  function setPhoneTheme(theme) {
+    const scr = document.getElementById('phoneScreen');
+    if (theme === 'light') {
+      scr.className = 'bg-white text-slate-900 rounded-[1.8rem] overflow-hidden flex flex-col h-[76vh]';
+    } else if (theme === 'sepia') {
+      scr.className = 'bg-[#f6f1e7] text-[#2c251d] rounded-[1.8rem] overflow-hidden flex flex-col h-[76vh]';
+    } else {
+      scr.className = 'bg-slate-900 text-slate-100 rounded-[1.8rem] overflow-hidden flex flex-col h-[76vh]';
+    }
+  }
+
+  function changePhoneFont(delta) {
+    phoneFontSize = Math.min(21, Math.max(12, phoneFontSize + delta));
+    document.getElementById('phoneBody').style.fontSize = phoneFontSize + 'px';
+  }
+
+  // 4. 에피소드 기획
   function renderPlans() {
     const q = document.getElementById('planSearch').value.toLowerCase();
     const hideDone = document.getElementById('planHideDone').checked;
@@ -710,6 +911,7 @@
     document.getElementById('epModalTitle').textContent = type === 'manuscript' ? '과거 원고 등록 (HWP 복붙)' : '향후 에피소드 / 복선 등록';
     ['eId','eNum','eTitle','eSummary','eContent'].forEach(id => document.getElementById(id).value = '');
     document.getElementById('eType').value = type;
+    updateLiveCharCount();
     document.getElementById('epModal').classList.remove('hidden');
   }
 
@@ -723,6 +925,7 @@
     document.getElementById('eTitle').value = e.title || '';
     document.getElementById('eSummary').value = e.summary || '';
     document.getElementById('eContent').value = e.content || '';
+    updateLiveCharCount();
     document.getElementById('epModal').classList.remove('hidden');
   }
 
@@ -751,6 +954,7 @@
 
   async function deleteEp(id) {
     if (!confirm('삭제하시겠습니까?')) return;
+    if (selectedMsId === id) selectedMsId = null;
     await sb.from('novel_episodes').delete().eq('id', id);
     await loadAllWorkData();
   }
