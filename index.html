@@ -13,23 +13,19 @@
       background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
       background-size: 20px 20px;
     }
-    .char-node {
-      touch-action: none;
-      user-select: none;
-      cursor: grab;
-    }
+    .char-node { touch-action: none; user-select: none; cursor: grab; }
     .char-node:active { cursor: grabbing; }
-    mark.search-hit {
-      background-color: #fde047;
-      padding: 1px 3px;
-      border-radius: 3px;
-      transition: background-color 0.2s;
+    mark.search-hit { background-color: #fde047; padding: 1px 3px; border-radius: 3px; }
+    mark.search-hit.active-hit { background-color: #ea580c; color: #fff; font-weight: 700; box-shadow: 0 0 0 2px #c2410c; }
+    .no-copy {
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
     }
-    mark.search-hit.active-hit {
-      background-color: #fb923c;
-      color: #fff;
-      font-weight: 700;
-      box-shadow: 0 0 0 2px #ea580c;
+    @media print {
+      body.shared-mode { display: none !important; }
     }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
@@ -37,53 +33,52 @@
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
 
-  <!-- 1. Supabase 연결 설정 모달 -->
-  <div id="configModal" class="fixed inset-0 bg-slate-900/70 z-50 hidden flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
-      <h2 class="text-lg font-bold text-slate-900 mb-1">Supabase 서버 연결 설정</h2>
-      <p class="text-xs text-slate-500 mb-4">기존 업무 다이어리(TASK diary) 프로젝트의 URL과 anon key를 입력하세요. 기기 브라우저에 안전하게 저장됩니다.</p>
-      <div class="space-y-3">
+  <!-- [전용 화면] 지인 공유 링크 읽기 전용 뷰어 (무단 복사 방지) -->
+  <div id="sharedViewerScreen" class="hidden min-h-screen bg-[#f7f4ed] text-slate-900 flex flex-col no-copy" oncontextmenu="return false;" ondragstart="return false;" onselectstart="return false;">
+    <header class="bg-slate-900 text-white px-4 py-3 sticky top-0 z-20 shadow">
+      <div class="max-w-2xl mx-auto flex justify-between items-center">
         <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Project URL</label>
-          <input id="cfgUrl" type="text" placeholder="https://xxxx.supabase.co" class="w-full border rounded-lg px-3 py-2 text-sm" />
+          <span id="shWorkTitle" class="text-xs text-amber-400 font-bold block"></span>
+          <h1 id="shEpTitle" class="text-base font-bold"></h1>
         </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">anon public key</label>
-          <input id="cfgKey" type="password" placeholder="eyJhbGciOiJIUzI1NiIs..." class="w-full border rounded-lg px-3 py-2 text-sm" />
+        <div class="flex items-center gap-1.5 text-xs">
+          <button onclick="changeSharedFont(-1)" class="px-2 py-1 bg-slate-800 rounded font-bold">가-</button>
+          <button onclick="changeSharedFont(1)" class="px-2 py-1 bg-slate-800 rounded font-bold">가+</button>
         </div>
-        <button onclick="saveConfig()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg text-sm transition">저장하고 연결하기</button>
       </div>
-    </div>
+    </header>
+    <main class="max-w-2xl w-full mx-auto px-5 py-8 flex-1">
+      <div class="bg-amber-100/70 border border-amber-300 text-amber-900 text-xs px-3 py-2 rounded-lg mb-6">
+        🔒 작가 전용 열람 링크입니다. 본문 복사(Ctrl+C), 우클릭 및 인쇄가 제한되어 있습니다.
+      </div>
+      <article id="shContent" class="whitespace-pre-line leading-[1.95] text-[16px] tracking-[-0.01em] text-slate-800"></article>
+    </main>
   </div>
 
-  <!-- 2. 로그인 화면 -->
+  <!-- 1. 로그인 화면 -->
   <div id="authScreen" class="hidden flex-1 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-lg border border-slate-200">
-      <div class="flex justify-between items-center mb-4">
-        <div>
-          <h1 class="text-xl font-bold text-slate-900">Novel Studio</h1>
-          <p class="text-xs text-slate-500">작가 전용 세계관 · 원고 · 관계도 아카이브</p>
-        </div>
-        <button onclick="openConfig()" class="text-xs text-slate-400 hover:text-slate-600 underline">키 설정</button>
+      <div class="mb-5 text-center">
+        <h1 class="text-2xl font-bold text-slate-900">✒️ Novel Studio</h1>
+        <p class="text-xs text-slate-500 mt-1">작가 전용 세계관 · 원고 · 관계도 아카이브</p>
       </div>
       <form onsubmit="handleLogin(event)" class="space-y-3">
         <div>
           <label class="block text-xs font-semibold text-slate-600 mb-1">이메일</label>
-          <input id="loginEmail" type="email" required class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="이메일 입력" />
+          <input id="loginEmail" type="email" required class="w-full border rounded-lg px-3 py-2.5 text-sm" placeholder="이메일 주소 입력" />
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-600 mb-1">비밀번호</label>
-          <input id="loginPw" type="password" required class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="비밀번호 입력" />
+          <input id="loginPw" type="password" required class="w-full border rounded-lg px-3 py-2.5 text-sm" placeholder="비밀번호 입력" />
         </div>
         <p id="authErr" class="text-xs text-red-500 hidden"></p>
-        <button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2.5 rounded-lg text-sm">로그인</button>
+        <button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2.5 rounded-lg text-sm transition">로그인</button>
       </form>
     </div>
   </div>
 
-  <!-- 3. 메인 워크스페이스 -->
+  <!-- 2. 메인 워크스페이스 -->
   <div id="appScreen" class="hidden flex-1 flex flex-col">
-    <!-- 상단 헤더 & 작품 선택기 -->
     <header class="bg-slate-900 text-white px-4 py-3 shadow-md sticky top-0 z-30">
       <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2 flex-wrap">
@@ -93,34 +88,29 @@
           </select>
           <button onclick="openWorkModal()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs px-2.5 py-1.5 rounded-lg transition">+ 새 작품</button>
         </div>
-        <div class="flex items-center gap-2 text-xs">
-          <button onclick="openConfig()" class="text-slate-400 hover:text-white px-2 py-1">API설정</button>
-          <button onclick="handleLogout()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1 rounded">로그아웃</button>
-        </div>
+        <button onclick="handleLogout()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs px-2.5 py-1.5 rounded">로그아웃</button>
       </div>
     </header>
 
-    <!-- 네비게이션 탭 -->
     <nav class="bg-white border-b border-slate-200 sticky top-[52px] z-20 overflow-x-auto">
       <div class="max-w-7xl mx-auto flex px-2">
         <button onclick="switchTab('chars')" id="tab-chars" class="tab-btn px-4 py-3 text-sm font-bold border-b-2 border-indigo-600 text-indigo-600 whitespace-nowrap">👤 인물 · 문파</button>
         <button onclick="switchTab('lore')" id="tab-lore" class="tab-btn px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">⚔️ 무공 · 세계관</button>
-        <button onclick="switchTab('manuscript')" id="tab-manuscript" class="tab-btn px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">📜 과거 원고(HWP)</button>
+        <button onclick="switchTab('manuscript')" id="tab-manuscript" class="tab-btn px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">📜 원고</button>
         <button onclick="switchTab('plans')" id="tab-plans" class="tab-btn px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">💡 에피소드 · 복선</button>
         <button onclick="switchTab('board')" id="tab-board" class="tab-btn px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">🕸️ 프리보드 관계도</button>
+        <button onclick="switchTab('refs')" id="tab-refs" class="tab-btn px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">📚 무협 Reference</button>
       </div>
     </nav>
 
-    <!-- 작품 미선택 안내 -->
     <div id="noWorkView" class="hidden flex-1 flex flex-col items-center justify-center p-8 text-center">
       <p class="text-slate-500 mb-3 text-sm">등록된 작품이 없거나 선택되지 않았습니다.</p>
       <button onclick="openWorkModal()" class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-semibold">+ 첫 작품 등록하기</button>
     </div>
 
-    <!-- 메인 콘텐츠 영역 -->
     <main id="mainContent" class="max-w-7xl w-full mx-auto p-4 flex-1">
 
-      <!-- [탭 1] 인물 · 문파 도감 -->
+      <!-- [탭 1] 인물 · 문파 -->
       <section id="view-chars" class="space-y-4">
         <div class="flex flex-wrap gap-2 justify-between items-center bg-white p-3 rounded-xl shadow-sm border border-slate-200">
           <div class="flex flex-wrap gap-2 flex-1">
@@ -134,7 +124,7 @@
         <div id="charList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
       </section>
 
-      <!-- [탭 2] 무공 · 세계관 사전 -->
+      <!-- [탭 2] 무공 · 세계관 -->
       <section id="view-lore" class="hidden space-y-4">
         <div class="flex flex-wrap gap-2 justify-between items-center bg-white p-3 rounded-xl shadow-sm border border-slate-200">
           <div class="flex flex-wrap gap-2 flex-1">
@@ -154,12 +144,12 @@
         <div id="loreList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
       </section>
 
-      <!-- [탭 3] 과거 원고 보관함 (HWP 복붙 & 전문 검색 + 문피아 글자수 + 모바일 미리보기) -->
+      <!-- [탭 3] 원고 -->
       <section id="view-manuscript" class="hidden space-y-4">
         <div class="flex flex-wrap gap-2 justify-between items-center bg-white p-3 rounded-xl shadow-sm border border-slate-200">
           <div class="flex flex-wrap gap-2 flex-1 items-center">
             <div class="relative w-full sm:w-80">
-              <input id="msSearch" oninput="handleMsSearch()" type="text" placeholder="과거 원고 본문 내 키워드/인물/사건 검색..." class="border rounded-lg pl-3 pr-8 py-1.5 text-sm w-full focus:outline-none focus:border-indigo-500" />
+              <input id="msSearch" oninput="handleMsSearch()" type="text" placeholder="원고 본문 내 키워드/인물/사건 검색..." class="border rounded-lg pl-3 pr-8 py-1.5 text-sm w-full focus:outline-none focus:border-indigo-500" />
               <button onclick="clearMsSearch()" id="msClearBtn" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-bold">✕</button>
             </div>
             <span id="msCount" class="text-xs text-slate-500 font-medium"></span>
@@ -167,14 +157,14 @@
           <button onclick="openEpModal('manuscript')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-3.5 py-1.5 rounded-lg">+ 회차 원고 등록 (HWP 복붙)</button>
         </div>
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div id="msList" class="space-y-2 max-h-[72vh] overflow-y-auto pr-1"></div>
-          <div id="msViewer" class="lg:col-span-2 bg-white rounded-xl p-5 shadow-sm border border-slate-200 min-h-[55vh] flex flex-col">
+          <div id="msList" class="space-y-2 max-h-[74vh] overflow-y-auto pr-1"></div>
+          <div id="msViewer" class="lg:col-span-2 bg-white rounded-xl p-5 shadow-sm border border-slate-200 min-h-[58vh] flex flex-col">
             <p class="text-sm text-slate-400 text-center my-auto">왼쪽 목록에서 회차를 선택하거나 키워드를 검색해 내용을 확인하세요.</p>
           </div>
         </div>
       </section>
 
-      <!-- [탭 4] 향후 에피소드 · 복선 기획 -->
+      <!-- [탭 4] 에피소드 · 복선 -->
       <section id="view-plans" class="hidden space-y-4">
         <div class="flex flex-wrap gap-2 justify-between items-center bg-white p-3 rounded-xl shadow-sm border border-slate-200">
           <div class="flex gap-2 items-center">
@@ -188,7 +178,7 @@
         <div id="planList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
       </section>
 
-      <!-- [탭 5] 프리보드 인물 관계도 -->
+      <!-- [탭 5] 프리보드 관계도 -->
       <section id="view-board" class="hidden space-y-3">
         <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200 flex flex-wrap gap-2 items-center justify-between">
           <div class="flex flex-wrap gap-2 items-center text-xs">
@@ -205,11 +195,8 @@
             </select>
             <button onclick="addRelation()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-3 py-1.5 rounded">선 연결</button>
           </div>
-          <div class="flex gap-2 items-center">
-            <button onclick="saveBoardPositions()" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-3 py-1.5 rounded">💾 현재 배치 저장</button>
-          </div>
+          <button onclick="saveBoardPositions()" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-3 py-1.5 rounded">💾 현재 배치 저장</button>
         </div>
-        <!-- 프리보드 캔버스 -->
         <div class="relative w-full h-[72vh] overflow-auto rounded-xl border border-slate-300 shadow-inner board-grid">
           <div id="boardCanvas" class="relative w-[1800px] h-[1200px]">
             <svg id="boardSvg" class="absolute inset-0 w-full h-full pointer-events-none">
@@ -222,39 +209,57 @@
             <div id="boardNodes" class="absolute inset-0"></div>
           </div>
         </div>
-        <!-- 연결된 관계 목록 (삭제용) -->
         <div id="relationTags" class="flex flex-wrap gap-2 text-xs"></div>
+      </section>
+
+      <!-- [탭 6] 무협 Reference (1,392페이지 통합 고증 서재) -->
+      <section id="view-refs" class="hidden space-y-4">
+        <div class="flex flex-wrap gap-2 justify-between items-center bg-white p-3 rounded-xl shadow-sm border border-slate-200">
+          <div class="flex flex-wrap gap-2 flex-1 items-center">
+            <input id="refSearch" oninput="renderRefs()" type="text" placeholder="무공명, 한자, 문파, 별호, 품계, 독약, 영약 검색..." class="border rounded-lg px-3 py-1.5 text-sm w-full sm:w-80" />
+            <select id="refCatFilter" onchange="renderRefs()" class="border rounded-lg px-3 py-1.5 text-sm bg-white">
+              <option value="">전체 카테고리</option>
+              <option value="기타·고증·용어">기타·고증·용어</option>
+              <option value="무공명">무공명</option>
+              <option value="문파·단체">문파·단체</option>
+              <option value="인명·별호">인명·별호</option>
+            </select>
+            <span id="refCount" class="text-xs text-slate-500"></span>
+          </div>
+          <button onclick="openRefModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-3.5 py-1.5 rounded-lg">+ 레퍼런스 추가</button>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div id="refList" class="space-y-2 max-h-[74vh] overflow-y-auto pr-1"></div>
+          <div id="refViewer" class="lg:col-span-2 bg-white rounded-xl p-5 shadow-sm border border-slate-200 min-h-[58vh] flex flex-col">
+            <p class="text-sm text-slate-400 text-center my-auto">왼쪽 목록에서 자료 묶음을 선택하거나 검색어를 입력해 내용을 조회하세요.</p>
+          </div>
+        </div>
       </section>
 
     </main>
   </div>
 
   <!-- [모달] 모바일 뷰어 미리보기 팝업 -->
-  <div id="mobilePreviewModal" class="fixed inset-0 bg-slate-950/75 z-50 hidden flex items-center justify-center p-3">
-    <div class="bg-slate-900 rounded-[2.4rem] p-3 shadow-2xl border-4 border-slate-700 w-[390px] max-w-full flex flex-col">
-      <!-- 상단 노치/상태바 -->
+  <div id="mobilePreviewModal" class="fixed inset-0 bg-slate-950/75 z-50 hidden flex items-center justify-center p-3" onclick="if(event.target===this) closeModal('mobilePreviewModal')">
+    <div class="bg-slate-900 rounded-[2.5rem] p-3 shadow-2xl border-4 border-slate-700 w-[395px] max-w-full flex flex-col">
       <div class="flex justify-between items-center px-4 py-1.5 text-[11px] text-slate-300">
-        <span class="font-semibold">📱 모바일 뷰어 미리보기</span>
-        <button onclick="closeModal('mobilePreviewModal')" class="text-slate-300 hover:text-white font-bold text-sm px-1.5">✕</button>
+        <span class="font-semibold">📱 모바일 웹소설 뷰어 미리보기</span>
+        <button onclick="closeModal('mobilePreviewModal')" class="text-slate-300 hover:text-white font-bold text-sm px-2 py-0.5 rounded hover:bg-slate-800">✕ 닫기</button>
       </div>
-      <!-- 폰 내부 스크린 -->
-      <div id="phoneScreen" class="bg-white text-slate-900 rounded-[1.8rem] overflow-hidden flex flex-col h-[76vh]">
-        <!-- 뷰어 컨트롤 바 -->
-        <div class="px-3.5 py-2.5 border-b border-slate-200 flex items-center justify-between gap-1 bg-slate-50/90 text-xs">
+      <div id="phoneScreen" class="bg-white text-slate-900 rounded-[1.85rem] overflow-hidden flex flex-col h-[78vh]">
+        <div class="px-3.5 py-2.5 border-b border-slate-200 flex items-center justify-between gap-1 bg-slate-50 text-xs shrink-0">
           <span id="mpStats" class="font-bold text-indigo-600 text-[11px]"></span>
-          <div class="flex items-center gap-1">
-            <button onclick="setPhoneTheme('light')" class="w-5 h-5 rounded-full bg-white border border-slate-400" title="화이트"></button>
-            <button onclick="setPhoneTheme('sepia')" class="w-5 h-5 rounded-full bg-[#f6f1e7] border border-amber-400" title="미색(종이)"></button>
-            <button onclick="setPhoneTheme('dark')" class="w-5 h-5 rounded-full bg-slate-900 border border-slate-500" title="다크"></button>
+          <div class="flex items-center gap-1.5">
+            <button onclick="setPhoneTheme('light')" class="w-5 h-5 rounded-full bg-white border border-slate-400 shadow-sm"></button>
+            <button onclick="setPhoneTheme('sepia')" class="w-5 h-5 rounded-full bg-[#f6f1e7] border border-amber-400 shadow-sm"></button>
+            <button onclick="setPhoneTheme('dark')" class="w-5 h-5 rounded-full bg-slate-900 border border-slate-500 shadow-sm"></button>
             <span class="mx-0.5 text-slate-300">|</span>
             <button onclick="changePhoneFont(-1)" class="px-1.5 py-0.5 border rounded bg-white text-slate-700 font-bold">가-</button>
             <button onclick="changePhoneFont(1)" class="px-1.5 py-0.5 border rounded bg-white text-slate-700 font-bold">가+</button>
           </div>
         </div>
-        <!-- 실제 본문 스크롤 영역 -->
         <div id="phoneBody" class="flex-1 overflow-y-auto px-5 py-5 leading-[1.85] text-[15px] tracking-[-0.01em] whitespace-pre-line"></div>
       </div>
-      <!-- 하단 홈 인디케이터 -->
       <div class="pt-2 pb-0.5 flex justify-center">
         <div class="w-28 h-1 bg-slate-600 rounded-full"></div>
       </div>
@@ -331,7 +336,7 @@
         <input id="lTitle" type="text" placeholder="명칭 (필수)" class="border rounded-lg px-3 py-2 text-sm" />
         <input id="lHanja" type="text" placeholder="한자 (예: 積破連還劍)" class="border rounded-lg px-3 py-2 text-sm" />
       </div>
-      <textarea id="lTech" rows="3" placeholder="초식 목록 및 한문 풀이 (예: 1식 유성추월 - ...)" class="w-full border rounded-lg px-3 py-2 text-sm"></textarea>
+      <textarea id="lTech" rows="3" placeholder="초식 목록 및 한문 풀이" class="w-full border rounded-lg px-3 py-2 text-sm"></textarea>
       <textarea id="lDesc" rows="4" placeholder="운용 원리, 위력, 시대 고증 상세 메모" class="w-full border rounded-lg px-3 py-2 text-sm"></textarea>
       <div class="flex justify-end gap-2">
         <button onclick="closeModal('loreModal')" class="px-3 py-1.5 text-sm text-slate-500">취소</button>
@@ -340,7 +345,7 @@
     </div>
   </div>
 
-  <!-- [모달] 과거 원고(HWP 복붙) / 에피소드 기획 등록 -->
+  <!-- [모달] 원고 / 에피소드 기획 등록 -->
   <div id="epModal" class="fixed inset-0 bg-slate-900/60 z-40 hidden flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-2xl w-full p-5 shadow-xl space-y-3 max-h-[92vh] overflow-y-auto">
       <div class="flex justify-between items-center">
@@ -362,8 +367,34 @@
     </div>
   </div>
 
+  <!-- [모달] 무협 Reference 등록/수정 -->
+  <div id="refModal" class="fixed inset-0 bg-slate-900/60 z-40 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 shadow-xl space-y-3 max-h-[90vh] overflow-y-auto">
+      <h3 id="refModalTitle" class="font-bold text-base">무협 Reference 등록</h3>
+      <input type="hidden" id="rId" />
+      <div class="grid grid-cols-2 gap-2">
+        <select id="rCat" class="border rounded-lg px-3 py-2 text-sm bg-white">
+          <option value="기타·고증·용어">기타·고증·용어</option>
+          <option value="무공명">무공명</option>
+          <option value="문파·단체">문파·단체</option>
+          <option value="인명·별호">인명·별호</option>
+        </select>
+        <input id="rSub" type="text" placeholder="세부 분류 (예: 환술, 명청품계)" class="border rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <input id="rTitle" type="text" placeholder="제목 (필수)" class="w-full border rounded-lg px-3 py-2 text-sm" />
+      <textarea id="rContent" rows="8" placeholder="무공명 목록, 한자 풀이, 고증 내용을 입력하세요." class="w-full border rounded-lg px-3 py-2 text-sm"></textarea>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeModal('refModal')" class="px-3 py-1.5 text-sm text-slate-500">취소</button>
+        <button onclick="saveRef()" class="bg-indigo-600 text-white px-4 py-1.5 rounded-lg text-sm font-semibold">저장</button>
+      </div>
+    </div>
+  </div>
+
 <script>
-  let sb = null;
+  const SUPABASE_URL = 'https://sbfqmpgcekpoiabbsqkr.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_uoNfqtvUoMog7awzVI7GzQ_rbN_ROwg';
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
   let currentUser = null;
   let works = [];
   let currentWorkId = localStorage.getItem('ns_last_work') || '';
@@ -371,14 +402,15 @@
   let lores = [];
   let episodes = [];
   let relations = [];
+  let refs = [];
 
-  // 원고 검색 & 모바일 미리보기 상태 변수
   let selectedMsId = null;
+  let selectedRefId = null;
   let currentHitIndex = 0;
   let totalHits = 0;
   let phoneFontSize = 15;
+  let sharedFontSize = 16;
 
-  // 문피아 기준 글자수 계산 (공백 포함, 줄바꿈 제외) & 쪽수 계산 (약 460자당 1쪽 기준)
   function getMunpiaStats(text) {
     if (!text) return { chars: 0, pages: 0 };
     const clean = text.replace(/\r?\n/g, '');
@@ -393,35 +425,14 @@
     document.getElementById('liveCharCount').textContent = `문피아 기준: ${st.pages}쪽 · ${st.chars.toLocaleString()}자`;
   }
 
-  // 초기화
   window.addEventListener('DOMContentLoaded', async () => {
-    const url = localStorage.getItem('ns_sb_url');
-    const key = localStorage.getItem('ns_sb_key');
-    if (!url || !key) {
-      document.getElementById('configModal').classList.remove('hidden');
+    const params = new URLSearchParams(window.location.search);
+    const shareToken = params.get('share');
+    if (shareToken) {
+      await loadSharedEpisode(shareToken);
       return;
     }
-    initSupabase(url, key);
-  });
 
-  function openConfig() {
-    document.getElementById('cfgUrl').value = localStorage.getItem('ns_sb_url') || '';
-    document.getElementById('cfgKey').value = localStorage.getItem('ns_sb_key') || '';
-    document.getElementById('configModal').classList.remove('hidden');
-  }
-
-  function saveConfig() {
-    const url = document.getElementById('cfgUrl').value.trim();
-    const key = document.getElementById('cfgKey').value.trim();
-    if (!url || !key) return alert('URL과 Key를 모두 입력하세요.');
-    localStorage.setItem('ns_sb_url', url);
-    localStorage.setItem('ns_sb_key', key);
-    document.getElementById('configModal').classList.add('hidden');
-    initSupabase(url, key);
-  }
-
-  async function initSupabase(url, key) {
-    sb = window.supabase.createClient(url, key);
     const { data: { session } } = await sb.auth.getSession();
     if (session) {
       currentUser = session.user;
@@ -429,6 +440,34 @@
     } else {
       document.getElementById('authScreen').classList.remove('hidden');
     }
+  });
+
+  // 지인 공유 전용 뷰어 (무단 복사 방지)
+  async function loadSharedEpisode(token) {
+    document.body.classList.add('shared-mode');
+    document.getElementById('sharedViewerScreen').classList.remove('hidden');
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && ['c','a','s','p','u','x'].includes(e.key.toLowerCase())) {
+        e.preventDefault();
+      }
+    });
+
+    const { data, error } = await sb.rpc('get_shared_episode', { p_token: token });
+    if (error || !data || data.length === 0) {
+      document.getElementById('shEpTitle').textContent = '열람할 수 없는 링크입니다';
+      document.getElementById('shContent').textContent = '공유가 해제되었거나 존재하지 않는 회차 링크입니다.';
+      return;
+    }
+    const ep = data[0];
+    document.getElementById('shWorkTitle').textContent = ep.work_title;
+    document.getElementById('shEpTitle').textContent = `${ep.ep_number ? ep.ep_number + '화. ' : ''}${ep.title || '무제'}`;
+    document.getElementById('shContent').textContent = ep.content || '';
+  }
+
+  function changeSharedFont(delta) {
+    sharedFontSize = Math.min(22, Math.max(13, sharedFontSize + delta));
+    document.getElementById('shContent').style.fontSize = sharedFontSize + 'px';
   }
 
   async function handleLogin(e) {
@@ -455,7 +494,7 @@
 
   async function showApp() {
     document.getElementById('appScreen').classList.remove('hidden');
-    await loadWorks();
+    await Promise.all([loadWorks(), loadRefs()]);
   }
 
   // 작품 관리
@@ -509,7 +548,6 @@
     await loadWorks();
   }
 
-  // 전체 데이터 로드
   async function loadAllWorkData() {
     if (!currentWorkId) return;
     const [cRes, lRes, eRes, rRes] = await Promise.all([
@@ -532,7 +570,7 @@
   }
 
   function switchTab(tab) {
-    ['chars', 'lore', 'manuscript', 'plans', 'board'].forEach(t => {
+    ['chars', 'lore', 'manuscript', 'plans', 'board', 'refs'].forEach(t => {
       document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
       const btn = document.getElementById('tab-' + t);
       if (t === tab) {
@@ -621,9 +659,8 @@
       appearance_personality: document.getElementById('cDesc').value.trim()
     };
     if (!payload.name) return alert('이름을 입력하세요.');
-    if (id) {
-      await sb.from('novel_characters').update(payload).eq('id', id);
-    } else {
+    if (id) await sb.from('novel_characters').update(payload).eq('id', id);
+    else {
       payload.board_x = 80 + (chars.length % 5) * 210;
       payload.board_y = 80 + Math.floor(chars.length / 5) * 140;
       await sb.from('novel_characters').insert(payload);
@@ -710,17 +747,15 @@
     await loadAllWorkData();
   }
 
-  // 3. 과거 원고(HWP) & 자동 스크롤 점프 검색 & 문피아 글자수 & 모바일 뷰어
+  // 3. 원고 (검색 인덱스 + 공유 링크 + PDF/워드 내보내기 + 모바일 뷰어)
   function handleMsSearch() {
     const q = document.getElementById('msSearch').value.trim();
     document.getElementById('msClearBtn').classList.toggle('hidden', !q);
     renderManuscripts();
-
     const list = getFilteredManuscripts();
     if (q && list.length > 0) {
       const stillMatches = list.find(e => e.id === selectedMsId);
-      const targetId = stillMatches ? selectedMsId : list[0].id;
-      viewManuscript(targetId);
+      viewManuscript(stillMatches ? selectedMsId : list[0].id);
     } else if (selectedMsId) {
       viewManuscript(selectedMsId);
     }
@@ -742,8 +777,8 @@
     if (!q || !content) return '';
     const idx = content.toLowerCase().indexOf(q.toLowerCase());
     if (idx === -1) return '';
-    const start = Math.max(0, idx - 32);
-    const end = Math.min(content.length, idx + q.length + 48);
+    const start = Math.max(0, idx - 30);
+    const end = Math.min(content.length, idx + q.length + 45);
     const raw = (start > 0 ? '…' : '') + content.slice(start, end).replace(/\s+/g, ' ') + (end < content.length ? '…' : '');
     const re = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
     return escapeHtml(raw).replace(re, '<mark class="bg-amber-200 font-bold px-0.5 rounded">$1</mark>');
@@ -760,7 +795,7 @@
       return `
         <div onclick="viewManuscript('${e.id}')" class="cursor-pointer p-3 rounded-xl border transition ${isSelected ? 'bg-indigo-50 border-indigo-500 ring-1 ring-indigo-500' : 'bg-white hover:bg-slate-50 border-slate-200'}">
           <div class="flex justify-between items-center gap-2">
-            <span class="font-bold text-sm text-slate-900 truncate">${e.ep_number ? e.ep_number + '화.' : ''} ${e.title || '무제'}</span>
+            <span class="font-bold text-sm text-slate-900 truncate">${e.is_shared ? '🔗 ' : ''}${e.ep_number ? e.ep_number + '화.' : ''} ${e.title || '무제'}</span>
             <span class="text-[11px] text-slate-500 font-medium whitespace-nowrap">${st.pages}쪽 · ${st.chars.toLocaleString()}자</span>
           </div>
           ${e.summary ? `<p class="text-xs text-slate-500 mt-1 line-clamp-1">${e.summary}</p>` : ''}
@@ -778,47 +813,79 @@
 
     const st = getMunpiaStats(e.content);
     const q = document.getElementById('msSearch').value.trim();
-    let bodyHtml = escapeHtml(e.content || '');
+    const rawContent = e.content || '';
+    let bodyHtml = escapeHtml(rawContent);
     let matchCount = 0;
+    let indexChips = [];
 
     if (q) {
-      const re = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
-      bodyHtml = bodyHtml.replace(re, (m) => {
+      const escapedQ = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(`(${escapedQ})`, 'gi');
+      let m;
+      const scanRe = new RegExp(escapedQ, 'gi');
+      let idx = 0;
+      while ((m = scanRe.exec(rawContent)) !== null) {
+        const s = Math.max(0, m.index - 14);
+        const end = Math.min(rawContent.length, m.index + m[0].length + 18);
+        const ctx = (s > 0 ? '…' : '') + rawContent.slice(s, end).replace(/\s+/g, ' ') + (end < rawContent.length ? '…' : '');
+        indexChips.push({ idx, ctx });
+        idx++;
+      }
+      bodyHtml = bodyHtml.replace(re, (match) => {
+        const html = `<mark class="search-hit" data-hit-idx="${matchCount}">${match}</mark>`;
         matchCount++;
-        return `<mark class="search-hit" data-hit-idx="${matchCount - 1}">${m}</mark>`;
+        return html;
       });
     }
 
     totalHits = matchCount;
     currentHitIndex = 0;
 
-    const navControls = q && matchCount > 0 ? `
-      <div class="flex items-center gap-1.5 bg-amber-50 border border-amber-300 px-2.5 py-1 rounded-lg text-xs">
-        <span class="font-bold text-amber-900" id="hitCounter">1 / ${matchCount}건</span>
-        <button onclick="jumpHit(-1)" class="px-1.5 py-0.5 bg-white hover:bg-amber-100 border border-amber-300 rounded font-bold text-amber-900" title="이전 위치">▲</button>
-        <button onclick="jumpHit(1)" class="px-1.5 py-0.5 bg-white hover:bg-amber-100 border border-amber-300 rounded font-bold text-amber-900" title="다음 위치">▼</button>
+    const indexPanel = q && matchCount > 0 ? `
+      <div class="bg-amber-50/90 border border-amber-200 rounded-xl p-2.5 mb-3">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-xs font-bold text-amber-900">🔍 '${escapeHtml(q)}' 등장 위치 인덱스 (총 ${matchCount}곳 · 클릭 시 이동)</span>
+          <div class="flex items-center gap-1 text-xs">
+            <span class="font-bold text-amber-800 mr-1" id="hitCounter">1 / ${matchCount}</span>
+            <button onclick="jumpHit(-1)" class="px-2 py-0.5 bg-white hover:bg-amber-100 border border-amber-300 rounded font-bold text-amber-900">▲</button>
+            <button onclick="jumpHit(1)" class="px-2 py-0.5 bg-white hover:bg-amber-100 border border-amber-300 rounded font-bold text-amber-900">▼</button>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+          ${indexChips.map(c => `
+            <button onclick="focusHit(${c.idx})" id="hit-chip-${c.idx}" class="text-[11px] bg-white hover:bg-amber-100 border border-amber-300 text-slate-700 px-2 py-0.5 rounded transition text-left">
+              <b class="text-amber-700">#${c.idx + 1}</b> ${escapeHtml(c.ctx)}
+            </button>
+          `).join('')}
+        </div>
       </div>
     ` : '';
 
     document.getElementById('msViewer').innerHTML = `
-      <div class="flex flex-wrap justify-between items-start gap-2 border-b pb-3 mb-3">
-        <div>
-          <div class="flex flex-wrap items-center gap-2">
-            <h3 class="text-lg font-bold text-slate-900">${e.ep_number ? e.ep_number + '화.' : ''} ${e.title || '무제'}</h3>
-            <span class="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-              문피아 기준 ${st.pages}쪽 · ${st.chars.toLocaleString()}자
-            </span>
+      <div class="border-b pb-3 mb-3 space-y-2">
+        <div class="flex flex-wrap justify-between items-start gap-2">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="text-lg font-bold text-slate-900">${e.ep_number ? e.ep_number + '화.' : ''} ${e.title || '무제'}</h3>
+              <span class="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                문피아 기준 ${st.pages}쪽 · ${st.chars.toLocaleString()}자
+              </span>
+            </div>
+            ${e.summary ? `<p class="text-xs text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded mt-1.5 inline-block">📌 ${e.summary}</p>` : ''}
           </div>
-          ${e.summary ? `<p class="text-xs text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded mt-1.5 inline-block">📌 ${e.summary}</p>` : ''}
-        </div>
-        <div class="flex flex-wrap items-center gap-1.5 text-xs">
-          ${navControls}
-          <button onclick="openMobilePreview('${e.id}')" class="px-2.5 py-1 bg-indigo-600 text-white hover:bg-indigo-700 font-semibold rounded">📱 모바일 보기</button>
-          <button onclick="editEp('${e.id}')" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded">수정</button>
-          <button onclick="deleteEp('${e.id}')" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded">삭제</button>
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <button onclick="openMobilePreview('${e.id}')" class="px-2.5 py-1 bg-indigo-600 text-white hover:bg-indigo-700 font-semibold rounded">📱 모바일 보기</button>
+            <button onclick="createShareLink('${e.id}')" class="px-2.5 py-1 ${e.is_shared ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-white'} hover:opacity-90 font-semibold rounded">🔗 ${e.is_shared ? '공유링크 복사' : '공유링크 생성'}</button>
+            ${e.is_shared ? `<button onclick="disableShareLink('${e.id}')" class="px-2 py-1 bg-amber-100 text-amber-900 rounded" title="공유 해제">해제</button>` : ''}
+            <button onclick="exportPdf('${e.id}')" class="px-2.5 py-1 bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 font-semibold rounded">📄 PDF</button>
+            <button onclick="exportWord('${e.id}')" class="px-2.5 py-1 bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 font-semibold rounded">📝 워드</button>
+            <button onclick="editEp('${e.id}')" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded">수정</button>
+            <button onclick="deleteEp('${e.id}')" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded">삭제</button>
+          </div>
         </div>
       </div>
-      <div id="msBodyScroll" class="text-sm text-slate-800 whitespace-pre-line leading-7 max-h-[62vh] overflow-y-auto pr-2 scroll-smooth">${bodyHtml}</div>
+      ${indexPanel}
+      <div id="msBodyScroll" class="text-sm text-slate-800 whitespace-pre-line leading-7 max-h-[60vh] overflow-y-auto pr-2 scroll-smooth">${bodyHtml}</div>
     `;
 
     if (q && matchCount > 0) {
@@ -842,8 +909,12 @@
     const target = hits[idx];
     target.classList.add('active-hit');
 
+    document.querySelectorAll('[id^="hit-chip-"]').forEach(b => b.classList.remove('ring-2', 'ring-amber-500', 'bg-amber-100'));
+    const chip = document.getElementById('hit-chip-' + idx);
+    if (chip) chip.classList.add('ring-2', 'ring-amber-500', 'bg-amber-100');
+
     const counter = document.getElementById('hitCounter');
-    if (counter) counter.textContent = `${idx + 1} / ${totalHits}건`;
+    if (counter) counter.textContent = `${idx + 1} / ${totalHits}`;
 
     const targetTop = target.offsetTop - container.offsetTop;
     container.scrollTo({
@@ -852,7 +923,83 @@
     });
   }
 
-  // 📱 모바일 뷰어 미리보기 팝업
+  // 지인 공유 링크 생성/복사 및 해제
+  async function createShareLink(id) {
+    const e = episodes.find(x => x.id === id);
+    if (!e) return;
+    let token = e.share_token;
+    if (!e.is_shared || !token) {
+      const { data, error } = await sb.from('novel_episodes')
+        .update({ is_shared: true })
+        .eq('id', id)
+        .select()
+        .single();
+      if (error) return alert('공유 링크 생성 오류: ' + error.message);
+      token = data.share_token;
+      await loadAllWorkData();
+      viewManuscript(id);
+    }
+    const shareUrl = `${window.location.origin}${window.location.pathname}?share=${token}`;
+    await navigator.clipboard.writeText(shareUrl);
+    alert(`지인 공유 링크가 복사되었습니다!\n(복사 방지 적용됨)\n\n${shareUrl}`);
+  }
+
+  async function disableShareLink(id) {
+    if (!confirm('이 회차의 공유 링크를 비활성화하시겠습니까? 기존 링크로 더 이상 열람할 수 없게 됩니다.')) return;
+    await sb.from('novel_episodes').update({ is_shared: false }).eq('id', id);
+    await loadAllWorkData();
+    viewManuscript(id);
+  }
+
+  // PDF(인쇄) 및 워드(.doc) 파일 생성
+  function exportPdf(id) {
+    const e = episodes.find(x => x.id === id);
+    const w = works.find(x => x.id === currentWorkId);
+    if (!e) return;
+    const win = window.open('', '_blank');
+    const titleStr = `${e.ep_number ? e.ep_number + '화. ' : ''}${escapeHtml(e.title || '무제')}`;
+    win.document.write(`
+      <!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>${titleStr}</title>
+      <style>
+        body { font-family: 'Malgun Gothic', sans-serif; padding: 40px 50px; line-height: 1.9; color: #111; max-width: 720px; margin: 0 auto; }
+        .work { font-size: 13px; color: #666; margin-bottom: 4px; }
+        h1 { font-size: 22px; border-bottom: 2px solid #222; padding-bottom: 12px; margin-bottom: 28px; }
+        .content { white-space: pre-line; font-size: 14.5px; }
+        @media print { body { padding: 20px; } }
+      </style></head><body>
+      <div class="work">${escapeHtml(w ? w.title : '')}</div>
+      <h1>${titleStr}</h1>
+      <div class="content">${escapeHtml(e.content || '')}</div>
+      <script>window.onload = function(){ window.print(); };<\/script>
+      </body></html>
+    `);
+    win.document.close();
+  }
+
+  function exportWord(id) {
+    const e = episodes.find(x => x.id === id);
+    const w = works.find(x => x.id === currentWorkId);
+    if (!e) return;
+    const titleStr = `${e.ep_number ? e.ep_number + '화. ' : ''}${e.title || '무제'}`;
+    const html = `
+      <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+      <head><meta charset='utf-8'><title>${escapeHtml(titleStr)}</title></head>
+      <body style="font-family:'맑은 고딕',sans-serif; line-height:1.8;">
+        <p style="color:#666; font-size:10pt;">${escapeHtml(w ? w.title : '')}</p>
+        <h2 style="border-bottom:1px solid #333; padding-bottom:6px;">${escapeHtml(titleStr)}</h2>
+        <div style="white-space:pre-line; font-size:11pt;">${escapeHtml(e.content || '')}</div>
+      </body></html>
+    `;
+    const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${titleStr}.doc`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // 모바일 뷰어 미리보기 팝업
   function openMobilePreview(id) {
     const e = episodes.find(x => x.id === id);
     if (!e) return;
@@ -866,13 +1013,9 @@
 
   function setPhoneTheme(theme) {
     const scr = document.getElementById('phoneScreen');
-    if (theme === 'light') {
-      scr.className = 'bg-white text-slate-900 rounded-[1.8rem] overflow-hidden flex flex-col h-[76vh]';
-    } else if (theme === 'sepia') {
-      scr.className = 'bg-[#f6f1e7] text-[#2c251d] rounded-[1.8rem] overflow-hidden flex flex-col h-[76vh]';
-    } else {
-      scr.className = 'bg-slate-900 text-slate-100 rounded-[1.8rem] overflow-hidden flex flex-col h-[76vh]';
-    }
+    if (theme === 'light') scr.className = 'bg-white text-slate-900 rounded-[1.85rem] overflow-hidden flex flex-col h-[78vh]';
+    else if (theme === 'sepia') scr.className = 'bg-[#f6f1e7] text-[#2c251d] rounded-[1.85rem] overflow-hidden flex flex-col h-[78vh]';
+    else scr.className = 'bg-slate-900 text-slate-100 rounded-[1.85rem] overflow-hidden flex flex-col h-[78vh]';
   }
 
   function changePhoneFont(delta) {
@@ -908,7 +1051,7 @@
   }
 
   function openEpModal(type) {
-    document.getElementById('epModalTitle').textContent = type === 'manuscript' ? '과거 원고 등록 (HWP 복붙)' : '향후 에피소드 / 복선 등록';
+    document.getElementById('epModalTitle').textContent = type === 'manuscript' ? '원고 등록 (HWP 복붙)' : '향후 에피소드 / 복선 등록';
     ['eId','eNum','eTitle','eSummary','eContent'].forEach(id => document.getElementById(id).value = '');
     document.getElementById('eType').value = type;
     updateLiveCharCount();
@@ -1063,8 +1206,119 @@
     alert('프리보드 인물 배치가 저장되었습니다.');
   }
 
+  // 6. 무협 Reference (공통 고증 서재)
+  async function loadRefs() {
+    const { data, error } = await sb.from('novel_references').select('*').order('created_at', { ascending: true });
+    if (!error) {
+      refs = data || [];
+      renderRefs();
+    }
+  }
+
+  function renderRefs() {
+    const q = document.getElementById('refSearch').value.trim().toLowerCase();
+    const cat = document.getElementById('refCatFilter').value;
+    const filtered = refs.filter(r => {
+      if (cat && r.category !== cat) return false;
+      return !q || `${r.category} ${r.sub_category} ${r.title} ${r.content}`.toLowerCase().includes(q);
+    });
+    document.getElementById('refCount').textContent = `총 ${filtered.length}개 묶음`;
+    document.getElementById('refList').innerHTML = filtered.map(r => {
+      const isSelected = r.id === selectedRefId;
+      const snippet = getSnippetHtml(r.content, q);
+      return `
+        <div onclick="viewRef('${r.id}')" class="cursor-pointer p-3 rounded-xl border transition ${isSelected ? 'bg-indigo-50 border-indigo-500 ring-1 ring-indigo-500' : 'bg-white hover:bg-slate-50 border-slate-200'}">
+          <div class="flex items-center gap-1.5 mb-1">
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800">${r.category}</span>
+            ${r.sub_category ? `<span class="text-[11px] text-slate-500">${r.sub_category}</span>` : ''}
+          </div>
+          <div class="font-bold text-xs text-slate-900 line-clamp-1">${escapeHtml(r.title)}</div>
+          ${snippet ? `<p class="text-[11px] text-slate-700 bg-amber-50 border border-amber-200/70 rounded px-2 py-1 mt-1.5">${snippet}</p>` : ''}
+        </div>
+      `;
+    }).join('') || '<p class="text-xs text-slate-400 text-center py-8">일치하는 레퍼런스가 없습니다.</p>';
+
+    if (q && filtered.length > 0 && (!selectedRefId || !filtered.find(x => x.id === selectedRefId))) {
+      viewRef(filtered[0].id);
+    }
+  }
+
+  function viewRef(id) {
+    const r = refs.find(x => x.id === id);
+    if (!r) return;
+    selectedRefId = id;
+    const q = document.getElementById('refSearch').value.trim();
+    let bodyHtml = escapeHtml(r.content || '');
+    if (q) {
+      const re = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+      bodyHtml = bodyHtml.replace(re, '<mark class="search-hit active-hit">$1</mark>');
+    }
+    document.getElementById('refViewer').innerHTML = `
+      <div class="flex justify-between items-start gap-2 border-b pb-3 mb-3">
+        <div>
+          <span class="text-xs font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800">${r.category} ${r.sub_category ? '· ' + r.sub_category : ''}</span>
+          <h3 class="text-base font-bold text-slate-900 mt-1.5">${escapeHtml(r.title)}</h3>
+        </div>
+        <div class="flex gap-1.5 text-xs shrink-0">
+          <button onclick="editRef('${r.id}')" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded">수정</button>
+          <button onclick="deleteRef('${r.id}')" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded">삭제</button>
+        </div>
+      </div>
+      <div id="refBodyScroll" class="text-xs text-slate-800 whitespace-pre-line leading-6 max-h-[62vh] overflow-y-auto pr-2">${bodyHtml}</div>
+    `;
+    if (q) {
+      setTimeout(() => {
+        const container = document.getElementById('refBodyScroll');
+        const hit = container ? container.querySelector('mark.search-hit') : null;
+        if (hit && container) {
+          container.scrollTop = Math.max(0, (hit.offsetTop - container.offsetTop) - container.clientHeight / 2);
+        }
+      }, 30);
+    }
+  }
+
+  function openRefModal() {
+    document.getElementById('refModalTitle').textContent = '무협 Reference 등록';
+    ['rId','rSub','rTitle','rContent'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('refModal').classList.remove('hidden');
+  }
+
+  function editRef(id) {
+    const r = refs.find(x => x.id === id);
+    if (!r) return;
+    document.getElementById('refModalTitle').textContent = '무협 Reference 수정';
+    document.getElementById('rId').value = r.id;
+    document.getElementById('rCat').value = r.category;
+    document.getElementById('rSub').value = r.sub_category || '';
+    document.getElementById('rTitle').value = r.title || '';
+    document.getElementById('rContent').value = r.content || '';
+    document.getElementById('refModal').classList.remove('hidden');
+  }
+
+  async function saveRef() {
+    const id = document.getElementById('rId').value;
+    const payload = {
+      category: document.getElementById('rCat').value,
+      sub_category: document.getElementById('rSub').value.trim(),
+      title: document.getElementById('rTitle').value.trim(),
+      content: document.getElementById('rContent').value
+    };
+    if (!payload.title) return alert('제목을 입력하세요.');
+    if (id) await sb.from('novel_references').update(payload).eq('id', id);
+    else await sb.from('novel_references').insert(payload);
+    closeModal('refModal');
+    await loadRefs();
+  }
+
+  async function deleteRef(id) {
+    if (!confirm('이 레퍼런스를 삭제하시겠습니까?')) return;
+    if (selectedRefId === id) selectedRefId = null;
+    await sb.from('novel_references').delete().eq('id', id);
+    await loadRefs();
+  }
+
   function escapeHtml(str) {
-    return str.replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
+    return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
   }
 </script>
 </body>
