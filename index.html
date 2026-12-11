@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Novel Studio - 집필 설정집 & 원고 아카이브</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif; }
+    .board-grid {
+      background-color: #f8fafc;
+      background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    .char-node {
+      touch-action: none;
+      user-select: none;
+      cursor: grab;
+    }
+    .char-node:active { cursor: grabbing; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- 1. Supabase 연결 설정 모달 -->
+  <div id="configModal" class="fixed inset-0 bg-slate-900/70 z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
+      <h2 class="text-lg font-bold text-slate-900 mb-1">Supabase 서버 연결 설정</h2>
+      <p class="text-xs text-slate-500 mb-4">기존 업무 다이어리(TASK diary) 프로젝트의 URL과 anon key를 입력하세요. 기기 브라우저에 안전하게 저장됩니다.</p>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Project URL</label>
+          <input id="cfgUrl" type="text" placeholder="https://xxxx.supabase.co" class="w-full border rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">anon public key</label>
+          <input id="cfgKey" type="password" placeholder="eyJhbGciOiJIUzI1NiIs..." class="w-full border rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <button onclick="saveConfig()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg text-sm transition">저장하고 연결하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. 로그인 화면 -->
+  <div id="authScreen" class="hidden flex-1 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-lg border border-slate-200">
+      <div class="flex justify-between items-center mb-4">
+        <div>
+          <h1 class="text-xl font-bold text-slate-900">Novel Studio</h1>
+          <p class="text-xs text-slate-500">작가 전용 세계관 · 원고 · 관계도 아카이브</p>
+        </div>
+        <button onclick="openConfig()" class="text-xs text-slate-400 hover:text-slate-600 underline">키 설정</button>
+      </div>
+      <form onsubmit="handleLogin(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">이메일</label>
+          <input id="loginEmail" type="email" required class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="이메일 입력" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">비밀번호</label>
+          <input id="loginPw" type="password" required class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="비밀번호 입력" />
+        </div>
+        <p id="authErr" class="text-xs text-red-500 hidden"></p>
+        <button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2.5 rounded-lg text-sm">로그인</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 3. 메인 워크스페이스 -->
+  <div id="appScreen" class="hidden flex-1 flex flex-col">
+    <!-- 상단 헤더 & 작품 선택기 -->
+    <header class="bg-slate-900 text-white px-4 py-3 shadow-md sticky top-0 z-30">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="font-bold text-base tracking-tight text-amber-400">✒️ Novel Studio</span>
+          <select id="workSelect" onchange="selectWork(this.value)" class="bg-slate-800 border border-slate-700 text-white text-sm rounded-lg px-3 py-1.5 font-semibold focus:outline-none focus:border-amber-400">
+            <option value="">작품을 선택하세요</option>
+          </select>
+          <button onclick="openWorkModal()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs px-2.5 py-1.5 rounded-lg transition">+ 새 작품</button>
+        </div>
+        <div class="flex items-center gap-2 text-xs">
+          <button onclick="openConfig()" class="text-slate-400 hover:text-white px-2 py-1">API설정</button>
+          <button onclick="handleLogout()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1 rounded">로그아웃</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 네비게이션 탭 -->
+    <nav class="bg-white border-b border-slate-200 sticky top-[52px] z-20 overflow-x-auto">
+      <div class="max-w-7xl mx-auto flex px-2">
+        <button onclick="switchTab('chars')" id="tab-chars" class="tab-btn px-4 py-3 text-sm font-bold border-b-2 border-indigo-600 text-indigo-600 whitespace-nowrap">👤 인물 · 문파</button>
+        <button onclick="switchTab('lore')" id="tab-lore" class="tab-btn px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">⚔️ 무공 · 세계관</button>
+        <button onclick="switchTab('manuscript')" id="tab-manuscript" class="tab-btn px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">📜 과거 원고(HWP)</button>
+        <button onclick="switchTab('plans')" id="tab-plans" class="tab-btn px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">💡 에피소드 · 복선</button>
+        <button onclick="switchTab('board')" id="tab-board" class="tab-btn px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">🕸️ 프리보드 관계도</button>
+      </div>
+    </nav>
+
+    <!-- 작품 미선택 안내 -->
+    <div id="noWorkView" class="hidden flex-1 flex flex-col items-center justify-center p-8 text-center">
+      <p class="text-slate-500 mb-3 text-sm">등록된 작품이 없거나 선택되지 않았습니다.</p>
+      <button onclick="openWorkModal()" class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-semibold">+ 첫 작품 등록하기</button>
+    </div>
+
+    <!-- 메인 콘텐츠 영역 -->
+    <main id="mainContent" class="max-w-7xl w-full mx-auto p-4 flex-1">
+
+      <!-- [탭 1] 인물 · 문파 도감 -->
+      <section id="view-chars" class="space-y-4">
+        <div class="flex flex-wrap gap-2 justify-between items-center bg-white p-3 rounded-xl shadow-sm border border-slate-200">
+          <div class="flex flex-wrap gap-2 flex-1">
+            <input id="charSearch" oninput="renderChars()" type="text" placeholder="이름, 문파, 별호, 무공, 특징 검색..." class="border rounded-lg px-3 py-1.5 text-sm w-full sm:w-64" />
+            <select id="charFactionFilter" onchange="renderChars()" class="border rounded-lg px-3 py-1.5 text-sm bg-white">
+              <option value="">전체 문파/세력</option>
+            </select>
+          </div>
+          <button onclick="openCharModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-3.5 py-1.5 rounded-lg">+ 인물 추가</button>
+        </div>
+        <div id="charList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </section>
+
+      <!-- [탭 2] 무공 · 세계관 사전 -->
+      <section id="view-lore" class="hidden space-y-4">
+        <div class="flex flex-wrap gap-2 justify-between items-center bg-white p-3 rounded-xl shadow-sm border border-slate-200">
+          <div class="flex flex-wrap gap-2 flex-1">
+            <input id="loreSearch" oninput="renderLore()" type="text" placeholder="무공명, 한자, 초식, 지명, 고증 검색..." class="border rounded-lg px-3 py-1.5 text-sm w-full sm:w-64" />
+            <select id="loreCatFilter" onchange="renderLore()" class="border rounded-lg px-3 py-1.5 text-sm bg-white">
+              <option value="">전체 분류</option>
+              <option value="심공">심공</option>
+              <option value="검법/무공">검법/무공</option>
+              <option value="경공">경공</option>
+              <option value="기물/영약">기물/영약</option>
+              <option value="지리/세계관">지리/세계관</option>
+              <option value="한자/고증">한자/고증</option>
+            </select>
+          </div>
+          <button onclick="openLoreModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-3.5 py-1.5 rounded-lg">+ 무공/설정 추가</button>
+        </div>
+        <div id="loreList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </section>
+
+      <!-- [탭 3] 과거 원고 보관함 (HWP 복붙 & 전문 검색) -->
+      <section id="view-manuscript" class="hidden space-y-4">
+        <div class="flex flex-wrap gap-2 justify-between items-center bg-white p-3 rounded-xl shadow-sm border border-slate-200">
+          <div class="flex flex-wrap gap-2 flex-1 items-center">
+            <input id="msSearch" oninput="renderManuscripts()" type="text" placeholder="과거 원고 본문 내 키워드/인물/사건 검색..." class="border rounded-lg px-3 py-1.5 text-sm w-full sm:w-80" />
+            <span id="msCount" class="text-xs text-slate-500"></span>
+          </div>
+          <button onclick="openEpModal('manuscript')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-3.5 py-1.5 rounded-lg">+ 회차 원고 등록 (HWP 복붙)</button>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div id="msList" class="space-y-2 max-h-[70vh] overflow-y-auto pr-1"></div>
+          <div id="msViewer" class="lg:col-span-2 bg-white rounded-xl p-5 shadow-sm border border-slate-200 min-h-[50vh]">
+            <p class="text-sm text-slate-400 text-center mt-20">왼쪽 목록에서 회차를 선택하거나 키워드를 검색해 내용을 확인하세요.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- [탭 4] 향후 에피소드 · 복선 기획 -->
+      <section id="view-plans" class="hidden space-y-4">
+        <div class="flex flex-wrap gap-2 justify-between items-center bg-white p-3 rounded-xl shadow-sm border border-slate-200">
+          <div class="flex gap-2 items-center">
+            <input id="planSearch" oninput="renderPlans()" type="text" placeholder="에피소드, 복선 검색..." class="border rounded-lg px-3 py-1.5 text-sm w-48 sm:w-64" />
+            <label class="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+              <input id="planHideDone" type="checkbox" onchange="renderPlans()" /> 미완료만 보기
+            </label>
+          </div>
+          <button onclick="openEpModal('plan')" class="bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold px-3.5 py-1.5 rounded-lg">+ 에피소드/복선 메모</button>
+        </div>
+        <div id="planList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </section>
+
+      <!-- [탭 5] 프리보드 인물 관계도 -->
+      <section id="view-board" class="hidden space-y-3">
+        <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200 flex flex-wrap gap-2 items-center justify-between">
+          <div class="flex flex-wrap gap-2 items-center text-xs">
+            <select id="relSource" class="border rounded px-2 py-1.5 bg-white"><option value="">인물 A 선택</option></select>
+            <span>→</span>
+            <select id="relTarget" class="border rounded px-2 py-1.5 bg-white"><option value="">인물 B 선택</option></select>
+            <input id="relLabel" type="text" placeholder="관계 (예: 사제, 혈연, 적대)" class="border rounded px-2 py-1.5 w-36" />
+            <select id="relColor" class="border rounded px-2 py-1.5 bg-white">
+              <option value="#2563eb">파랑 (우호/사제)</option>
+              <option value="#dc2626">빨강 (적대/원수)</option>
+              <option value="#16a34a">초록 (혈연/동문)</option>
+              <option value="#d97706">주황 (감시/이용)</option>
+              <option value="#64748b">회색 (기타)</option>
+            </select>
+            <button onclick="addRelation()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-3 py-1.5 rounded">선 연결</button>
+          </div>
+          <div class="flex gap-2 items-center">
+            <button onclick="saveBoardPositions()" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-3 py-1.5 rounded">💾 현재 배치 저장</button>
+          </div>
+        </div>
+        <!-- 프리보드 캔버스 -->
+        <div class="relative w-full h-[72vh] overflow-auto rounded-xl border border-slate-300 shadow-inner board-grid">
+          <div id="boardCanvas" class="relative w-[1800px] h-[1200px]">
+            <svg id="boardSvg" class="absolute inset-0 w-full h-full pointer-events-none">
+              <defs>
+                <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
+                </marker>
+              </defs>
+            </svg>
+            <div id="boardNodes" class="absolute inset-0"></div>
+          </div>
+        </div>
+        <!-- 연결된 관계 목록 (삭제용) -->
+        <div id="relationTags" class="flex flex-wrap gap-2 text-xs"></div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- [모달] 새 작품 등록 -->
+  <div id="workModal" class="fixed inset-0 bg-slate-900/60 z-40 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl space-y-3">
+      <h3 class="font-bold text-base">새 작품 등록</h3>
+      <input id="wTitle" type="text" placeholder="작품 제목 (예: 신작 무협)" class="w-full border rounded-lg px-3 py-2 text-sm" />
+      <select id="wGenre" class="w-full border rounded-lg px-3 py-2 text-sm bg-white">
+        <option value="무협">무협</option>
+        <option value="현대판타지">현대판타지</option>
+        <option value="판타지">판타지</option>
+        <option value="기타">기타</option>
+      </select>
+      <textarea id="wSynopsis" rows="3" placeholder="핵심 시놉시스 / 주제 의식" class="w-full border rounded-lg px-3 py-2 text-sm"></textarea>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeModal('workModal')" class="px-3 py-1.5 text-sm text-slate-500">취소</button>
+        <button onclick="saveWork()" class="bg-indigo-600 text-white px-4 py-1.5 rounded-lg text-sm font-semibold">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- [모달] 인물 등록/수정 -->
+  <div id="charModal" class="fixed inset-0 bg-slate-900/60 z-40 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 shadow-xl space-y-3 max-h-[90vh] overflow-y-auto">
+      <h3 id="charModalTitle" class="font-bold text-base">인물 등록</h3>
+      <input type="hidden" id="cId" />
+      <div class="grid grid-cols-2 gap-2">
+        <input id="cName" type="text" placeholder="이름 (필수)" class="border rounded-lg px-3 py-2 text-sm" />
+        <input id="cAlias" type="text" placeholder="별호 / 한자 표기" class="border rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <input id="cFaction" type="text" placeholder="소속 문파/세가 (예: 화산파)" class="border rounded-lg px-3 py-2 text-sm" />
+        <input id="cRole" type="text" placeholder="직책/배분 (예: 장문인, 소가주)" class="border rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <input id="cAge" type="text" placeholder="나이 메모 (예: 1화 15세 / 50화 18세)" class="border rounded-lg px-3 py-2 text-sm" />
+        <select id="cStatus" class="border rounded-lg px-3 py-2 text-sm bg-white">
+          <option value="생존">생존</option>
+          <option value="사망">사망</option>
+          <option value="행방불명">행방불명</option>
+          <option value="은거/폐관">은거/폐관</option>
+        </select>
+      </div>
+      <input id="cMartial" type="text" placeholder="주력 무공 / 심공 요약" class="w-full border rounded-lg px-3 py-2 text-sm" />
+      <textarea id="cDesc" rows="4" placeholder="외모, 성격, 주요 행적 및 특징" class="w-full border rounded-lg px-3 py-2 text-sm"></textarea>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeModal('charModal')" class="px-3 py-1.5 text-sm text-slate-500">취소</button>
+        <button onclick="saveChar()" class="bg-indigo-600 text-white px-4 py-1.5 rounded-lg text-sm font-semibold">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- [모달] 무공/세계관 등록/수정 -->
+  <div id="loreModal" class="fixed inset-0 bg-slate-900/60 z-40 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 shadow-xl space-y-3 max-h-[90vh] overflow-y-auto">
+      <h3 id="loreModalTitle" class="font-bold text-base">무공 · 세계관 등록</h3>
+      <input type="hidden" id="lId" />
+      <div class="grid grid-cols-2 gap-2">
+        <select id="lCat" class="border rounded-lg px-3 py-2 text-sm bg-white">
+          <option value="심공">심공</option>
+          <option value="검법/무공">검법/무공</option>
+          <option value="경공">경공</option>
+          <option value="기물/영약">기물/영약</option>
+          <option value="지리/세계관">지리/세계관</option>
+          <option value="한자/고증">한자/고증</option>
+        </select>
+        <input id="lFaction" type="text" placeholder="관련 문파 (예: 화산파, 공통)" class="border rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <input id="lTitle" type="text" placeholder="명칭 (필수)" class="border rounded-lg px-3 py-2 text-sm" />
+        <input id="lHanja" type="text" placeholder="한자 (예: 積破連還劍)" class="border rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <textarea id="lTech" rows="3" placeholder="초식 목록 및 한문 풀이 (예: 1식 유성추월 - ...)" class="w-full border rounded-lg px-3 py-2 text-sm"></textarea>
+      <textarea id="lDesc" rows="4" placeholder="운용 원리, 위력, 시대 고증 상세 메모" class="w-full border rounded-lg px-3 py-2 text-sm"></textarea>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeModal('loreModal')" class="px-3 py-1.5 text-sm text-slate-500">취소</button>
+        <button onclick="saveLore()" class="bg-indigo-600 text-white px-4 py-1.5 rounded-lg text-sm font-semibold">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- [모달] 과거 원고(HWP 복붙) / 에피소드 기획 등록 -->
+  <div id="epModal" class="fixed inset-0 bg-slate-900/60 z-40 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-5 shadow-xl space-y-3 max-h-[92vh] overflow-y-auto">
+      <h3 id="epModalTitle" class="font-bold text-base">회차 원고 등록</h3>
+      <input type="hidden" id="eId" />
+      <input type="hidden" id="eType" />
+      <div class="grid grid-cols-3 gap-2">
+        <input id="eNum" type="number" placeholder="회차 번호 (예: 1)" class="border rounded-lg px-3 py-2 text-sm" />
+        <input id="eTitle" type="text" placeholder="소제목 (예: 강호 출도)" class="col-span-2 border rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <input id="eSummary" type="text" placeholder="핵심 요약 / 주요 등장인물 / 복선 메모" class="w-full border rounded-lg px-3 py-2 text-sm" />
+      <textarea id="eContent" rows="12" placeholder="한글(HWP)에서 Ctrl+A → Ctrl+C 한 원고 본문이나 상세 기획 내용을 그대로 붙여넣으세요." class="w-full border rounded-lg px-3 py-2 text-sm leading-relaxed"></textarea>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeModal('epModal')" class="px-3 py-1.5 text-sm text-slate-500">취소</button>
+        <button onclick="saveEp()" class="bg-indigo-600 text-white px-4 py-1.5 rounded-lg text-sm font-semibold">저장</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  let sb = null;
+  let currentUser = null;
+  let works = [];
+  let currentWorkId = localStorage.getItem('ns_last_work') || '';
+  let chars = [];
+  let lores = [];
+  let episodes = [];
+  let relations = [];
+
+  // 초기화
+  window.addEventListener('DOMContentLoaded', async () => {
+    const url = localStorage.getItem('ns_sb_url');
+    const key = localStorage.getItem('ns_sb_key');
+    if (!url || !key) {
+      document.getElementById('configModal').classList.remove('hidden');
+      return;
+    }
+    initSupabase(url, key);
+  });
+
+  function openConfig() {
+    document.getElementById('cfgUrl').value = localStorage.getItem('ns_sb_url') || '';
+    document.getElementById('cfgKey').value = localStorage.getItem('ns_sb_key') || '';
+    document.getElementById('configModal').classList.remove('hidden');
+  }
+
+  function saveConfig() {
+    const url = document.getElementById('cfgUrl').value.trim();
+    const key = document.getElementById('cfgKey').value.trim();
+    if (!url || !key) return alert('URL과 Key를 모두 입력하세요.');
+    localStorage.setItem('ns_sb_url', url);
+    localStorage.setItem('ns_sb_key', key);
+    document.getElementById('configModal').classList.add('hidden');
+    initSupabase(url, key);
+  }
+
+  async function initSupabase(url, key) {
+    sb = window.supabase.createClient(url, key);
+    const { data: { session } } = await sb.auth.getSession();
+    if (session) {
+      currentUser = session.user;
+      showApp();
+    } else {
+      document.getElementById('authScreen').classList.remove('hidden');
+    }
+  }
+
+  async function handleLogin(e) {
+    e.preventDefault();
+    const email = document.getElementById('loginEmail').value.trim();
+    const password = document.getElementById('loginPw').value;
+    const errEl = document.getElementById('authErr');
+    errEl.classList.add('hidden');
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) {
+      errEl.textContent = '로그인 실패: ' + error.message;
+      errEl.classList.remove('hidden');
+      return;
+    }
+    currentUser = data.user;
+    document.getElementById('authScreen').classList.add('hidden');
+    showApp();
+  }
+
+  async function handleLogout() {
+    await sb.auth.signOut();
+    location.reload();
+  }
+
+  async function showApp() {
+    document.getElementById('appScreen').classList.remove('hidden');
+    await loadWorks();
+  }
+
+  // 작품 관리
+  async function loadWorks() {
+    const { data, error } = await sb.from('novel_works').select('*').order('created_at', { ascending: false });
+    if (error) return alert('작품 불러오기 오류: ' + error.message);
+    works = data || [];
+    const sel = document.getElementById('workSelect');
+    sel.innerHTML = '<option value="">작품을 선택하세요</option>' +
+      works.map(w => `<option value="${w.id}">[${w.genre}] ${w.title}</option>`).join('');
+
+    if (works.length === 0) {
+      document.getElementById('noWorkView').classList.remove('hidden');
+      document.getElementById('mainContent').classList.add('hidden');
+      return;
+    }
+    document.getElementById('noWorkView').classList.add('hidden');
+    document.getElementById('mainContent').classList.remove('hidden');
+
+    if (!currentWorkId || !works.find(w => w.id === currentWorkId)) {
+      currentWorkId = works[0].id;
+    }
+    sel.value = currentWorkId;
+    await loadAllWorkData();
+  }
+
+  async function selectWork(id) {
+    if (!id) return;
+    currentWorkId = id;
+    localStorage.setItem('ns_last_work', id);
+    await loadAllWorkData();
+  }
+
+  function openWorkModal() {
+    document.getElementById('wTitle').value = '';
+    document.getElementById('wSynopsis').value = '';
+    document.getElementById('workModal').classList.remove('hidden');
+  }
+
+  async function saveWork() {
+    const title = document.getElementById('wTitle').value.trim();
+    const genre = document.getElementById('wGenre').value;
+    const synopsis = document.getElementById('wSynopsis').value.trim();
+    if (!title) return alert('작품 제목을 입력하세요.');
+    const { data, error } = await sb.from('novel_works').insert({ title, genre, synopsis }).select().single();
+    if (error) return alert(error.message);
+    closeModal('workModal');
+    currentWorkId = data.id;
+    localStorage.setItem('ns_last_work', currentWorkId);
+    await loadWorks();
+  }
+
+  // 전체 데이터 로드
+  async function loadAllWorkData() {
+    if (!currentWorkId) return;
+    const [cRes, lRes, eRes, rRes] = await Promise.all([
+      sb.from('novel_characters').select('*').eq('work_id', currentWorkId).order('faction').order('name'),
+      sb.from('novel_lore').select('*').eq('work_id', currentWorkId).order('category').order('title'),
+      sb.from('novel_episodes').select('*').eq('work_id', currentWorkId).order('ep_number', { ascending: true }),
+      sb.from('novel_relations').select('*').eq('work_id', currentWorkId)
+    ]);
+    chars = cRes.data || [];
+    lores = lRes.data || [];
+    episodes = eRes.data || [];
+    relations = rRes.data || [];
+
+    updateFactionFilter();
+    renderChars();
+    renderLore();
+    renderManuscripts();
+    renderPlans();
+    renderBoard();
+  }
+
+  function switchTab(tab) {
+    ['chars', 'lore', 'manuscript', 'plans', 'board'].forEach(t => {
+      document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
+      const btn = document.getElementById('tab-' + t);
+      if (t === tab) {
+        btn.className = 'tab-btn px-4 py-3 text-sm font-bold border-b-2 border-indigo-600 text-indigo-600 whitespace-nowrap';
+      } else {
+        btn.className = 'tab-btn px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap';
+      }
+    });
+    if (tab === 'board') renderBoard();
+  }
+
+  function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+  // 1. 인물 렌더링 & CRUD
+  function updateFactionFilter() {
+    const factions = [...new Set(chars.map(c => c.faction).filter(Boolean))];
+    const sel = document.getElementById('charFactionFilter');
+    sel.innerHTML = '<option value="">전체 문파/세력</option>' + factions.map(f => `<option value="${f}">${f}</option>`).join('');
+  }
+
+  function renderChars() {
+    const q = document.getElementById('charSearch').value.toLowerCase();
+    const fac = document.getElementById('charFactionFilter').value;
+    const filtered = chars.filter(c => {
+      if (fac && c.faction !== fac) return false;
+      const text = `${c.name} ${c.alias} ${c.faction} ${c.role} ${c.martial_arts} ${c.appearance_personality}`.toLowerCase();
+      return text.includes(q);
+    });
+    document.getElementById('charList').innerHTML = filtered.map(c => `
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex flex-col justify-between">
+        <div>
+          <div class="flex justify-between items-start gap-2 mb-1">
+            <div>
+              <span class="text-xs font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">${c.faction || '무소속'}</span>
+              ${c.role ? `<span class="text-xs text-slate-500 ml-1">${c.role}</span>` : ''}
+            </div>
+            <span class="text-[11px] px-2 py-0.5 rounded-full ${c.status === '사망' ? 'bg-red-100 text-red-700' : 'bg-emerald-50 text-emerald-700'}">${c.status}</span>
+          </div>
+          <h4 class="text-base font-bold text-slate-900 mt-1">${c.name} <span class="text-xs font-normal text-slate-500">${c.alias ? `(${c.alias})` : ''}</span></h4>
+          ${c.age_note ? `<p class="text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded mt-1.5">🎂 ${c.age_note}</p>` : ''}
+          ${c.martial_arts ? `<p class="text-xs text-slate-700 mt-2"><strong class="text-slate-900">⚔️ 무공:</strong> ${c.martial_arts}</p>` : ''}
+          ${c.appearance_personality ? `<p class="text-xs text-slate-600 mt-1.5 whitespace-pre-line leading-relaxed">${c.appearance_personality}</p>` : ''}
+        </div>
+        <div class="flex justify-end gap-2 mt-3 pt-2 border-t border-slate-100 text-xs">
+          <button onclick="editChar('${c.id}')" class="text-indigo-600 hover:underline">수정</button>
+          <button onclick="deleteChar('${c.id}')" class="text-red-500 hover:underline">삭제</button>
+        </div>
+      </div>
+    `).join('') || '<p class="text-sm text-slate-400 col-span-full text-center py-10">등록된 인물이 없습니다.</p>';
+  }
+
+  function openCharModal() {
+    document.getElementById('charModalTitle').textContent = '인물 등록';
+    ['cId','cName','cAlias','cFaction','cRole','cAge','cMartial','cDesc'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('cStatus').value = '생존';
+    document.getElementById('charModal').classList.remove('hidden');
+  }
+
+  function editChar(id) {
+    const c = chars.find(x => x.id === id);
+    if (!c) return;
+    document.getElementById('charModalTitle').textContent = '인물 수정';
+    document.getElementById('cId').value = c.id;
+    document.getElementById('cName').value = c.name || '';
+    document.getElementById('cAlias').value = c.alias || '';
+    document.getElementById('cFaction').value = c.faction || '';
+    document.getElementById('cRole').value = c.role || '';
+    document.getElementById('cAge').value = c.age_note || '';
+    document.getElementById('cStatus').value = c.status || '생존';
+    document.getElementById('cMartial').value = c.martial_arts || '';
+    document.getElementById('cDesc').value = c.appearance_personality || '';
+    document.getElementById('charModal').classList.remove('hidden');
+  }
+
+  async function saveChar() {
+    const id = document.getElementById('cId').value;
+    const payload = {
+      work_id: currentWorkId,
+      name: document.getElementById('cName').value.trim(),
+      alias: document.getElementById('cAlias').value.trim(),
+      faction: document.getElementById('cFaction').value.trim(),
+      role: document.getElementById('cRole').value.trim(),
+      age_note: document.getElementById('cAge').value.trim(),
+      status: document.getElementById('cStatus').value,
+      martial_arts: document.getElementById('cMartial').value.trim(),
+      appearance_personality: document.getElementById('cDesc').value.trim()
+    };
+    if (!payload.name) return alert('이름을 입력하세요.');
+    if (id) {
+      await sb.from('novel_characters').update(payload).eq('id', id);
+    } else {
+      payload.board_x = 80 + (chars.length % 5) * 210;
+      payload.board_y = 80 + Math.floor(chars.length / 5) * 140;
+      await sb.from('novel_characters').insert(payload);
+    }
+    closeModal('charModal');
+    await loadAllWorkData();
+  }
+
+  async function deleteChar(id) {
+    if (!confirm('이 인물을 삭제하시겠습니까?')) return;
+    await sb.from('novel_characters').delete().eq('id', id);
+    await loadAllWorkData();
+  }
+
+  // 2. 무공 · 세계관 렌더링 & CRUD
+  function renderLore() {
+    const q = document.getElementById('loreSearch').value.toLowerCase();
+    const cat = document.getElementById('loreCatFilter').value;
+    const filtered = lores.filter(l => {
+      if (cat && l.category !== cat) return false;
+      const text = `${l.title} ${l.hanja} ${l.faction} ${l.techniques} ${l.description}`.toLowerCase();
+      return text.includes(q);
+    });
+    document.getElementById('loreList').innerHTML = filtered.map(l => `
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <span class="text-xs font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800">${l.category}</span>
+            ${l.faction ? `<span class="text-xs text-slate-500 font-medium">${l.faction}</span>` : ''}
+          </div>
+          <h4 class="text-base font-bold text-slate-900">${l.title} <span class="text-sm font-normal text-slate-500">${l.hanja ? `(${l.hanja})` : ''}</span></h4>
+          ${l.techniques ? `<div class="mt-2 bg-slate-50 p-2.5 rounded-lg text-xs text-slate-800 whitespace-pre-line border border-slate-100"><strong>[초식 / 구성]</strong>\n${l.techniques}</div>` : ''}
+          ${l.description ? `<p class="text-xs text-slate-600 mt-2 whitespace-pre-line leading-relaxed">${l.description}</p>` : ''}
+        </div>
+        <div class="flex justify-end gap-2 mt-3 pt-2 border-t border-slate-100 text-xs">
+          <button onclick="editLore('${l.id}')" class="text-indigo-600 hover:underline">수정</button>
+          <button onclick="deleteLore('${l.id}')" class="text-red-500 hover:underline">삭제</button>
+        </div>
+      </div>
+    `).join('') || '<p class="text-sm text-slate-400 col-span-full text-center py-10">등록된 무공/세계관 설정이 없습니다.</p>';
+  }
+
+  function openLoreModal() {
+    document.getElementById('loreModalTitle').textContent = '무공 · 세계관 등록';
+    ['lId','lFaction','lTitle','lHanja','lTech','lDesc'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('loreModal').classList.remove('hidden');
+  }
+
+  function editLore(id) {
+    const l = lores.find(x => x.id === id);
+    if (!l) return;
+    document.getElementById('loreModalTitle').textContent = '무공 · 세계관 수정';
+    document.getElementById('lId').value = l.id;
+    document.getElementById('lCat').value = l.category;
+    document.getElementById('lFaction').value = l.faction || '';
+    document.getElementById('lTitle').value = l.title || '';
+    document.getElementById('lHanja').value = l.hanja || '';
+    document.getElementById('lTech').value = l.techniques || '';
+    document.getElementById('lDesc').value = l.description || '';
+    document.getElementById('loreModal').classList.remove('hidden');
+  }
+
+  async function saveLore() {
+    const id = document.getElementById('lId').value;
+    const payload = {
+      work_id: currentWorkId,
+      category: document.getElementById('lCat').value,
+      faction: document.getElementById('lFaction').value.trim(),
+      title: document.getElementById('lTitle').value.trim(),
+      hanja: document.getElementById('lHanja').value.trim(),
+      techniques: document.getElementById('lTech').value.trim(),
+      description: document.getElementById('lDesc').value.trim()
+    };
+    if (!payload.title) return alert('명칭을 입력하세요.');
+    if (id) await sb.from('novel_lore').update(payload).eq('id', id);
+    else await sb.from('novel_lore').insert(payload);
+    closeModal('loreModal');
+    await loadAllWorkData();
+  }
+
+  async function deleteLore(id) {
+    if (!confirm('삭제하시겠습니까?')) return;
+    await sb.from('novel_lore').delete().eq('id', id);
+    await loadAllWorkData();
+  }
+
+  // 3. 과거 원고(HWP) & 4. 에피소드 기획
+  function renderManuscripts() {
+    const q = document.getElementById('msSearch').value.trim().toLowerCase();
+    const list = episodes.filter(e => e.ep_type === 'manuscript' && (
+      !q || `${e.ep_number}화 ${e.title} ${e.summary} ${e.content}`.toLowerCase().includes(q)
+    ));
+    document.getElementById('msCount').textContent = `총 ${list.length}화`;
+    document.getElementById('msList').innerHTML = list.map(e => `
+      <div onclick="viewManuscript('${e.id}')" class="bg-white hover:bg-indigo-50/50 cursor-pointer p-3 rounded-xl border border-slate-200 transition">
+        <div class="flex justify-between items-center">
+          <span class="font-bold text-sm text-slate-900">${e.ep_number ? e.ep_number + '화.' : ''} ${e.title || '무제'}</span>
+          <span class="text-[11px] text-slate-400">${(e.content || '').length.toLocaleString()}자</span>
+        </div>
+        ${e.summary ? `<p class="text-xs text-slate-500 mt-1 line-clamp-1">${e.summary}</p>` : ''}
+      </div>
+    `).join('') || '<p class="text-xs text-slate-400 text-center py-8">등록된 원고가 없습니다.</p>';
+  }
+
+  function viewManuscript(id) {
+    const e = episodes.find(x => x.id === id);
+    if (!e) return;
+    const q = document.getElementById('msSearch').value.trim();
+    let bodyHtml = escapeHtml(e.content || '');
+    if (q) {
+      const re = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+      bodyHtml = bodyHtml.replace(re, '<mark class="bg-amber-300 px-0.5 rounded">$1</mark>');
+    }
+    document.getElementById('msViewer').innerHTML = `
+      <div class="flex justify-between items-start border-b pb-3 mb-4">
+        <div>
+          <h3 class="text-lg font-bold text-slate-900">${e.ep_number ? e.ep_number + '화.' : ''} ${e.title || '무제'}</h3>
+          ${e.summary ? `<p class="text-xs text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded mt-1">📌 ${e.summary}</p>` : ''}
+        </div>
+        <div class="flex gap-2 text-xs">
+          <button onclick="editEp('${e.id}')" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded">수정</button>
+          <button onclick="deleteEp('${e.id}')" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded">삭제</button>
+        </div>
+      </div>
+      <div class="text-sm text-slate-800 whitespace-pre-line leading-7 max-h-[60vh] overflow-y-auto pr-2">${bodyHtml}</div>
+    `;
+  }
+
+  function renderPlans() {
+    const q = document.getElementById('planSearch').value.toLowerCase();
+    const hideDone = document.getElementById('planHideDone').checked;
+    const list = episodes.filter(e => e.ep_type === 'plan' && (!hideDone || !e.is_resolved) && (
+      `${e.ep_number} ${e.title} ${e.summary} ${e.content}`.toLowerCase().includes(q)
+    ));
+    document.getElementById('planList').innerHTML = list.map(e => `
+      <div class="bg-white rounded-xl p-4 shadow-sm border ${e.is_resolved ? 'border-slate-200 opacity-60' : 'border-amber-200'} flex flex-col justify-between">
+        <div>
+          <div class="flex justify-between items-start gap-2">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" ${e.is_resolved ? 'checked' : ''} onchange="togglePlanDone('${e.id}', this.checked)" class="w-4 h-4 accent-amber-600" />
+              <span class="font-bold text-sm ${e.is_resolved ? 'line-through text-slate-400' : 'text-slate-900'}">${e.ep_number ? `[${e.ep_number}화 예정] ` : ''}${e.title || '아이디어 메모'}</span>
+            </label>
+          </div>
+          ${e.summary ? `<p class="text-xs font-semibold text-amber-800 mt-1.5">🔑 ${e.summary}</p>` : ''}
+          ${e.content ? `<p class="text-xs text-slate-600 mt-2 whitespace-pre-line leading-relaxed">${e.content}</p>` : ''}
+        </div>
+        <div class="flex justify-end gap-2 mt-3 pt-2 border-t border-slate-100 text-xs">
+          <button onclick="editEp('${e.id}')" class="text-indigo-600 hover:underline">수정</button>
+          <button onclick="deleteEp('${e.id}')" class="text-red-500 hover:underline">삭제</button>
+        </div>
+      </div>
+    `).join('') || '<p class="text-sm text-slate-400 col-span-full text-center py-10">등록된 에피소드/복선 메모가 없습니다.</p>';
+  }
+
+  function openEpModal(type) {
+    document.getElementById('epModalTitle').textContent = type === 'manuscript' ? '과거 원고 등록 (HWP 복붙)' : '향후 에피소드 / 복선 등록';
+    ['eId','eNum','eTitle','eSummary','eContent'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('eType').value = type;
+    document.getElementById('epModal').classList.remove('hidden');
+  }
+
+  function editEp(id) {
+    const e = episodes.find(x => x.id === id);
+    if (!e) return;
+    document.getElementById('epModalTitle').textContent = e.ep_type === 'manuscript' ? '원고 수정' : '에피소드/복선 수정';
+    document.getElementById('eId').value = e.id;
+    document.getElementById('eType').value = e.ep_type;
+    document.getElementById('eNum').value = e.ep_number || '';
+    document.getElementById('eTitle').value = e.title || '';
+    document.getElementById('eSummary').value = e.summary || '';
+    document.getElementById('eContent').value = e.content || '';
+    document.getElementById('epModal').classList.remove('hidden');
+  }
+
+  async function saveEp() {
+    const id = document.getElementById('eId').value;
+    const epNumVal = document.getElementById('eNum').value;
+    const payload = {
+      work_id: currentWorkId,
+      ep_type: document.getElementById('eType').value,
+      ep_number: epNumVal ? parseInt(epNumVal, 10) : null,
+      title: document.getElementById('eTitle').value.trim(),
+      summary: document.getElementById('eSummary').value.trim(),
+      content: document.getElementById('eContent').value
+    };
+    if (id) await sb.from('novel_episodes').update(payload).eq('id', id);
+    else await sb.from('novel_episodes').insert(payload);
+    closeModal('epModal');
+    await loadAllWorkData();
+    if (id && payload.ep_type === 'manuscript') viewManuscript(id);
+  }
+
+  async function togglePlanDone(id, checked) {
+    await sb.from('novel_episodes').update({ is_resolved: checked }).eq('id', id);
+    await loadAllWorkData();
+  }
+
+  async function deleteEp(id) {
+    if (!confirm('삭제하시겠습니까?')) return;
+    await sb.from('novel_episodes').delete().eq('id', id);
+    await loadAllWorkData();
+  }
+
+  // 5. 프리보드 관계도
+  function renderBoard() {
+    const opts = '<option value="">인물 선택</option>' + chars.map(c => `<option value="${c.id}">${c.name} (${c.faction || '무소속'})</option>`).join('');
+    document.getElementById('relSource').innerHTML = opts;
+    document.getElementById('relTarget').innerHTML = opts;
+
+    const nodesEl = document.getElementById('boardNodes');
+    nodesEl.innerHTML = chars.map(c => `
+      <div id="node-${c.id}" data-id="${c.id}" style="left:${c.board_x || 100}px; top:${c.board_y || 100}px;"
+        class="char-node absolute w-40 bg-white rounded-xl p-2.5 shadow-md border-2 border-slate-700 hover:border-indigo-600">
+        <div class="text-[10px] font-bold text-indigo-600 truncate">${c.faction || '무소속'} ${c.role ? '· ' + c.role : ''}</div>
+        <div class="text-sm font-bold text-slate-900 truncate">${c.name}</div>
+        <div class="text-[11px] text-slate-500 truncate">${c.martial_arts || c.alias || ''}</div>
+      </div>
+    `).join('');
+
+    chars.forEach(c => makeDraggable(document.getElementById('node-' + c.id)));
+    drawLines();
+
+    document.getElementById('relationTags').innerHTML = relations.map(r => {
+      const s = chars.find(c => c.id === r.source_id);
+      const t = chars.find(c => c.id === r.target_id);
+      if (!s || !t) return '';
+      return `<span class="inline-flex items-center gap-1.5 bg-white border px-2.5 py-1 rounded-full shadow-sm">
+        <span class="w-2 h-2 rounded-full" style="background:${r.color}"></span>
+        <b>${s.name}</b> → <b>${t.name}</b> (${r.label || '관계'})
+        <button onclick="deleteRelation('${r.id}')" class="text-red-500 font-bold ml-1">×</button>
+      </span>`;
+    }).join('');
+  }
+
+  function makeDraggable(el) {
+    if (!el) return;
+    let startX, startY, origX, origY;
+    el.addEventListener('pointerdown', (e) => {
+      el.setPointerCapture(e.pointerId);
+      startX = e.clientX;
+      startY = e.clientY;
+      origX = parseFloat(el.style.left) || 0;
+      origY = parseFloat(el.style.top) || 0;
+
+      const onMove = (ev) => {
+        const nx = Math.max(0, origX + (ev.clientX - startX));
+        const ny = Math.max(0, origY + (ev.clientY - startY));
+        el.style.left = nx + 'px';
+        el.style.top = ny + 'px';
+        const c = chars.find(x => x.id === el.dataset.id);
+        if (c) { c.board_x = nx; c.board_y = ny; }
+        drawLines();
+      };
+      const onUp = () => {
+        el.removeEventListener('pointermove', onMove);
+        el.removeEventListener('pointerup', onUp);
+      };
+      el.addEventListener('pointermove', onMove);
+      el.addEventListener('pointerup', onUp);
+    });
+  }
+
+  function drawLines() {
+    const svg = document.getElementById('boardSvg');
+    const defs = svg.querySelector('defs').outerHTML;
+    const lines = relations.map(r => {
+      const s = chars.find(c => c.id === r.source_id);
+      const t = chars.find(c => c.id === r.target_id);
+      if (!s || !t) return '';
+      const x1 = (s.board_x || 100) + 80;
+      const y1 = (s.board_y || 100) + 34;
+      const x2 = (t.board_x || 100) + 80;
+      const y2 = (t.board_y || 100) + 34;
+      const mx = (x1 + x2) / 2;
+      const my = (y1 + y2) / 2;
+      return `
+        <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${r.color || '#64748b'}" stroke-width="2.5" marker-end="url(#arrow)" />
+        ${r.label ? `<rect x="${mx - 28}" y="${my - 10}" width="56" height="18" rx="4" fill="white" stroke="${r.color}" stroke-width="1" />
+        <text x="${mx}" y="${my + 3}" font-size="11" font-weight="bold" fill="${r.color}" text-anchor="middle">${escapeHtml(r.label)}</text>` : ''}
+      `;
+    }).join('');
+    svg.innerHTML = defs + lines;
+  }
+
+  async function addRelation() {
+    const source_id = document.getElementById('relSource').value;
+    const target_id = document.getElementById('relTarget').value;
+    const label = document.getElementById('relLabel').value.trim();
+    const color = document.getElementById('relColor').value;
+    if (!source_id || !target_id || source_id === target_id) return alert('서로 다른 두 인물을 선택하세요.');
+    await sb.from('novel_relations').insert({ work_id: currentWorkId, source_id, target_id, label, color });
+    document.getElementById('relLabel').value = '';
+    await loadAllWorkData();
+  }
+
+  async function deleteRelation(id) {
+    await sb.from('novel_relations').delete().eq('id', id);
+    await loadAllWorkData();
+  }
+
+  async function saveBoardPositions() {
+    for (const c of chars) {
+      await sb.from('novel_characters').update({ board_x: c.board_x, board_y: c.board_y }).eq('id', c.id);
+    }
+    alert('프리보드 인물 배치가 저장되었습니다.');
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
+  }
+</script>
+</body>
+</html>
