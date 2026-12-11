@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<link rel="icon" type="image/png" href="icon.png" />
-<link rel="apple-touch-icon" href="icon.png" />
+  <link rel="icon" type="image/png" href="icon.png" />
+  <link rel="apple-touch-icon" href="icon.png" />
   <title>Novel Studio - 집필 설정집 & 원고 아카이브</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -83,11 +83,13 @@
   <div id="appScreen" class="hidden flex-1 flex flex-col">
     <header class="bg-slate-900 text-white px-4 py-3 shadow-md sticky top-0 z-30">
       <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2 flex-wrap">
+        <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
           <span class="font-bold text-base tracking-tight text-amber-400">✒️ Novel Studio</span>
           <select id="workSelect" onchange="selectWork(this.value)" class="bg-slate-800 border border-slate-700 text-white text-sm rounded-lg px-3 py-1.5 font-semibold focus:outline-none focus:border-amber-400">
             <option value="">작품을 선택하세요</option>
           </select>
+          <button id="editWorkBtn" onclick="editWork()" title="선택한 작품 제목/장르 수정" class="hidden bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition">✏️ 수정</button>
+          <button id="deleteWorkBtn" onclick="deleteWork()" title="선택한 작품 삭제" class="hidden bg-rose-950/80 hover:bg-rose-900 border border-rose-800 text-rose-200 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition">🗑️ 삭제</button>
           <button onclick="openWorkModal()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs px-2.5 py-1.5 rounded-lg transition">+ 새 작품</button>
         </div>
         <button onclick="handleLogout()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs px-2.5 py-1.5 rounded">로그아웃</button>
@@ -268,10 +270,11 @@
     </div>
   </div>
 
-  <!-- [모달] 새 작품 등록 -->
+  <!-- [모달] 새 작품 등록 / 수정 -->
   <div id="workModal" class="fixed inset-0 bg-slate-900/60 z-40 hidden flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl space-y-3">
-      <h3 class="font-bold text-base">새 작품 등록</h3>
+      <h3 id="workModalTitle" class="font-bold text-base">새 작품 등록</h3>
+      <input type="hidden" id="wId" />
       <input id="wTitle" type="text" placeholder="작품 제목 (예: 신작 무협)" class="w-full border rounded-lg px-3 py-2 text-sm" />
       <select id="wGenre" class="w-full border rounded-lg px-3 py-2 text-sm bg-white">
         <option value="무협">무협</option>
@@ -499,6 +502,12 @@
     await Promise.all([loadWorks(), loadRefs()]);
   }
 
+  function updateWorkActionButtons() {
+    const hasSelected = Boolean(currentWorkId && works.find(w => w.id === currentWorkId));
+    document.getElementById('editWorkBtn').classList.toggle('hidden', !hasSelected);
+    document.getElementById('deleteWorkBtn').classList.toggle('hidden', !hasSelected);
+  }
+
   // 작품 관리
   async function loadWorks() {
     const { data, error } = await sb.from('novel_works').select('*').order('created_at', { ascending: false });
@@ -509,6 +518,9 @@
       works.map(w => `<option value="${w.id}">[${w.genre}] ${w.title}</option>`).join('');
 
     if (works.length === 0) {
+      currentWorkId = '';
+      chars = []; lores = []; episodes = []; relations = [];
+      updateWorkActionButtons();
       document.getElementById('noWorkView').classList.remove('hidden');
       document.getElementById('mainContent').classList.add('hidden');
       return;
@@ -520,33 +532,83 @@
       currentWorkId = works[0].id;
     }
     sel.value = currentWorkId;
+    updateWorkActionButtons();
     await loadAllWorkData();
   }
 
   async function selectWork(id) {
-    if (!id) return;
-    currentWorkId = id;
+    currentWorkId = id || '';
     selectedMsId = null;
+    updateWorkActionButtons();
+    if (!id) return;
     localStorage.setItem('ns_last_work', id);
     await loadAllWorkData();
   }
 
   function openWorkModal() {
+    document.getElementById('workModalTitle').textContent = '새 작품 등록';
+    document.getElementById('wId').value = '';
     document.getElementById('wTitle').value = '';
+    document.getElementById('wGenre').value = '무협';
     document.getElementById('wSynopsis').value = '';
     document.getElementById('workModal').classList.remove('hidden');
   }
 
+  function editWork() {
+    const w = works.find(x => x.id === currentWorkId);
+    if (!w) return alert('수정할 작품을 먼저 선택하세요.');
+    document.getElementById('workModalTitle').textContent = '작품 정보 수정';
+    document.getElementById('wId').value = w.id;
+    document.getElementById('wTitle').value = w.title || '';
+    document.getElementById('wGenre').value = w.genre || '무협';
+    document.getElementById('wSynopsis').value = w.synopsis || '';
+    document.getElementById('workModal').classList.remove('hidden');
+  }
+
   async function saveWork() {
+    const id = document.getElementById('wId').value;
     const title = document.getElementById('wTitle').value.trim();
     const genre = document.getElementById('wGenre').value;
     const synopsis = document.getElementById('wSynopsis').value.trim();
     if (!title) return alert('작품 제목을 입력하세요.');
-    const { data, error } = await sb.from('novel_works').insert({ title, genre, synopsis }).select().single();
-    if (error) return alert(error.message);
-    closeModal('workModal');
-    currentWorkId = data.id;
-    localStorage.setItem('ns_last_work', currentWorkId);
+
+    if (id) {
+      const { error } = await sb.from('novel_works').update({ title, genre, synopsis }).eq('id', id);
+      if (error) return alert('작품 수정 오류: ' + error.message);
+      closeModal('workModal');
+      await loadWorks();
+    } else {
+      const { data, error } = await sb.from('novel_works').insert({ title, genre, synopsis }).select().single();
+      if (error) return alert('작품 등록 오류: ' + error.message);
+      closeModal('workModal');
+      currentWorkId = data.id;
+      localStorage.setItem('ns_last_work', currentWorkId);
+      await loadWorks();
+    }
+  }
+
+  async function deleteWork() {
+    const w = works.find(x => x.id === currentWorkId);
+    if (!w) return alert('삭제할 작품을 먼저 선택하세요.');
+
+    if (!confirm(`'[${w.genre}] ${w.title}' 작품을 삭제하시겠습니까?\n해당 작품의 인물, 무공/세계관, 원고, 관계도가 모두 함께 삭제됩니다.`)) {
+      return;
+    }
+    const totalItems = chars.length + lores.length + episodes.length;
+    if (totalItems > 0 && !confirm(`주의: 이 작품에 원고/메모 ${episodes.length}건, 인물 ${chars.length}명, 설정 ${lores.length}건이 저장되어 있습니다.\n삭제 후 복구할 수 없습니다. 정말 삭제할까요?`)) {
+      return;
+    }
+
+    await sb.from('novel_relations').delete().eq('work_id', currentWorkId);
+    await sb.from('novel_episodes').delete().eq('work_id', currentWorkId);
+    await sb.from('novel_lore').delete().eq('work_id', currentWorkId);
+    await sb.from('novel_characters').delete().eq('work_id', currentWorkId);
+    const { error } = await sb.from('novel_works').delete().eq('id', currentWorkId);
+    if (error) return alert('작품 삭제 오류: ' + error.message);
+
+    currentWorkId = '';
+    selectedMsId = null;
+    localStorage.removeItem('ns_last_work');
     await loadWorks();
   }
 
