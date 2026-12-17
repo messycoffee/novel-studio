@@ -156,6 +156,10 @@
               <input id="msSearch" oninput="handleMsSearch()" type="text" placeholder="원고 본문 내 키워드/인물/사건 검색..." class="border rounded-lg pl-3 pr-8 py-1.5 text-sm w-full focus:outline-none focus:border-indigo-500" />
               <button onclick="clearMsSearch()" id="msClearBtn" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-bold">✕</button>
             </div>
+            <select id="msSort" onchange="changeMsSort(this.value)" class="border rounded-lg px-2.5 py-1.5 text-sm bg-white text-slate-700 font-medium">
+              <option value="asc">1화부터 보기</option>
+              <option value="desc">최신화부터 보기</option>
+            </select>
             <span id="msCount" class="text-xs text-slate-500 font-medium"></span>
           </div>
           <button onclick="openEpModal('manuscript')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-3.5 py-1.5 rounded-lg">+ 회 차   등 록 </button>
@@ -350,7 +354,7 @@
     </div>
   </div>
 
-<!-- [모달] 원고 / 에피소드 기획 등록 -->
+  <!-- [모달] 원고 / 에피소드 기획 등록 -->
   <div id="epModal" class="fixed inset-0 bg-slate-900/60 z-40 hidden flex items-center justify-center p-2 sm:p-4">
     <div id="epModalBox" style="width: 720px; max-width: 96vw; height: 640px; max-height: 94vh; resize: both; overflow: auto;" class="bg-white rounded-2xl p-5 shadow-xl flex flex-col gap-3 min-w-[320px] min-h-[420px]">
       <div class="flex justify-between items-center gap-2 flex-wrap shrink-0">
@@ -418,6 +422,7 @@
   let totalHits = 0;
   let phoneFontSize = 15;
   let sharedFontSize = 16;
+  let msSortOrder = localStorage.getItem('ns_ms_sort') || 'asc';
 
   function getMunpiaStats(text) {
     if (!text) return { chars: 0, pages: 0 };
@@ -814,7 +819,13 @@
     await loadAllWorkData();
   }
 
-  // 3. 원고 (검색 인덱스 + 공유 링크 + PDF/워드 내보내기 + 모바일 뷰어)
+  // 3. 원고 (정렬 + 검색 인덱스 + 공유 링크 + PDF/워드 내보내기 + 모바일 뷰어)
+  function changeMsSort(val) {
+    msSortOrder = val;
+    localStorage.setItem('ns_ms_sort', val);
+    renderManuscripts();
+  }
+
   function handleMsSearch() {
     const q = document.getElementById('msSearch').value.trim();
     document.getElementById('msClearBtn').classList.toggle('hidden', !q);
@@ -835,9 +846,21 @@
 
   function getFilteredManuscripts() {
     const q = document.getElementById('msSearch').value.trim().toLowerCase();
-    return episodes.filter(e => e.ep_type === 'manuscript' && (
+    const sortEl = document.getElementById('msSort');
+    if (sortEl && sortEl.value !== msSortOrder) sortEl.value = msSortOrder;
+
+    const list = episodes.filter(e => e.ep_type === 'manuscript' && (
       !q || `${e.ep_number}화 ${e.title} ${e.summary} ${e.content}`.toLowerCase().includes(q)
     ));
+
+    return list.sort((a, b) => {
+      const na = a.ep_number ?? 0;
+      const nb = b.ep_number ?? 0;
+      if (na !== nb) return msSortOrder === 'desc' ? nb - na : na - nb;
+      return msSortOrder === 'desc'
+        ? (b.created_at || '').localeCompare(a.created_at || '')
+        : (a.created_at || '').localeCompare(b.created_at || '');
+    });
   }
 
   function getSnippetHtml(content, q) {
@@ -1010,398 +1033,3 @@
     await navigator.clipboard.writeText(shareUrl);
     alert(`지인 공유 링크가 복사되었습니다!\n(복사 방지 적용됨)\n\n${shareUrl}`);
   }
-
-  async function disableShareLink(id) {
-    if (!confirm('이 회차의 공유 링크를 비활성화하시겠습니까? 기존 링크로 더 이상 열람할 수 없게 됩니다.')) return;
-    await sb.from('novel_episodes').update({ is_shared: false }).eq('id', id);
-    await loadAllWorkData();
-    viewManuscript(id);
-  }
-
-  // PDF(인쇄) 및 워드(.doc) 파일 생성
-  function exportPdf(id) {
-    const e = episodes.find(x => x.id === id);
-    const w = works.find(x => x.id === currentWorkId);
-    if (!e) return;
-    const win = window.open('', '_blank');
-    const titleStr = `${e.ep_number ? e.ep_number + '화. ' : ''}${escapeHtml(e.title || '무제')}`;
-    win.document.write(`
-      <!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>${titleStr}</title>
-      <style>
-        body { font-family: 'Malgun Gothic', sans-serif; padding: 40px 50px; line-height: 1.9; color: #111; max-width: 720px; margin: 0 auto; }
-        .work { font-size: 13px; color: #666; margin-bottom: 4px; }
-        h1 { font-size: 22px; border-bottom: 2px solid #222; padding-bottom: 12px; margin-bottom: 28px; }
-        .content { white-space: pre-line; font-size: 14.5px; }
-        @media print { body { padding: 20px; } }
-      </style></head><body>
-      <div class="work">${escapeHtml(w ? w.title : '')}</div>
-      <h1>${titleStr}</h1>
-      <div class="content">${escapeHtml(e.content || '')}</div>
-      <script>window.onload = function(){ window.print(); };<\/script>
-      </body></html>
-    `);
-    win.document.close();
-  }
-
-  function exportWord(id) {
-    const e = episodes.find(x => x.id === id);
-    const w = works.find(x => x.id === currentWorkId);
-    if (!e) return;
-    const titleStr = `${e.ep_number ? e.ep_number + '화. ' : ''}${e.title || '무제'}`;
-    const html = `
-      <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
-      <head><meta charset='utf-8'><title>${escapeHtml(titleStr)}</title></head>
-      <body style="font-family:'맑은 고딕',sans-serif; line-height:1.8;">
-        <p style="color:#666; font-size:10pt;">${escapeHtml(w ? w.title : '')}</p>
-        <h2 style="border-bottom:1px solid #333; padding-bottom:6px;">${escapeHtml(titleStr)}</h2>
-        <div style="white-space:pre-line; font-size:11pt;">${escapeHtml(e.content || '')}</div>
-      </body></html>
-    `;
-    const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${titleStr}.doc`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  // 모바일 뷰어 미리보기 팝업
-  function openMobilePreview(id) {
-    const e = episodes.find(x => x.id === id);
-    if (!e) return;
-    const st = getMunpiaStats(e.content);
-    document.getElementById('mpStats').textContent = `${st.pages}쪽 · ${st.chars.toLocaleString()}자`;
-    const titleHeader = `<div class="font-bold text-base mb-4 pb-3 border-b border-current/15">${e.ep_number ? e.ep_number + '화. ' : ''}${escapeHtml(e.title || '무제')}</div>`;
-    document.getElementById('phoneBody').innerHTML = titleHeader + escapeHtml(e.content || '');
-    document.getElementById('phoneBody').scrollTop = 0;
-    document.getElementById('mobilePreviewModal').classList.remove('hidden');
-  }
-
-  function setPhoneTheme(theme) {
-    const scr = document.getElementById('phoneScreen');
-    if (theme === 'light') scr.className = 'bg-white text-slate-900 rounded-[1.85rem] overflow-hidden flex flex-col h-[78vh]';
-    else if (theme === 'sepia') scr.className = 'bg-[#f6f1e7] text-[#2c251d] rounded-[1.85rem] overflow-hidden flex flex-col h-[78vh]';
-    else scr.className = 'bg-slate-900 text-slate-100 rounded-[1.85rem] overflow-hidden flex flex-col h-[78vh]';
-  }
-
-  function changePhoneFont(delta) {
-    phoneFontSize = Math.min(21, Math.max(12, phoneFontSize + delta));
-    document.getElementById('phoneBody').style.fontSize = phoneFontSize + 'px';
-  }
-
-  // 4. 에피소드 기획
-  function renderPlans() {
-    const q = document.getElementById('planSearch').value.toLowerCase();
-    const hideDone = document.getElementById('planHideDone').checked;
-    const list = episodes.filter(e => e.ep_type === 'plan' && (!hideDone || !e.is_resolved) && (
-      `${e.ep_number} ${e.title} ${e.summary} ${e.content}`.toLowerCase().includes(q)
-    ));
-    document.getElementById('planList').innerHTML = list.map(e => `
-      <div class="bg-white rounded-xl p-4 shadow-sm border ${e.is_resolved ? 'border-slate-200 opacity-60' : 'border-amber-200'} flex flex-col justify-between">
-        <div>
-          <div class="flex justify-between items-start gap-2">
-            <label class="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" ${e.is_resolved ? 'checked' : ''} onchange="togglePlanDone('${e.id}', this.checked)" class="w-4 h-4 accent-amber-600" />
-              <span class="font-bold text-sm ${e.is_resolved ? 'line-through text-slate-400' : 'text-slate-900'}">${e.ep_number ? `[${e.ep_number}화 예정] ` : ''}${e.title || '아이디어 메모'}</span>
-            </label>
-          </div>
-          ${e.summary ? `<p class="text-xs font-semibold text-amber-800 mt-1.5">🔑 ${e.summary}</p>` : ''}
-          ${e.content ? `<p class="text-xs text-slate-600 mt-2 whitespace-pre-line leading-relaxed">${e.content}</p>` : ''}
-        </div>
-        <div class="flex justify-end gap-2 mt-3 pt-2 border-t border-slate-100 text-xs">
-          <button onclick="editEp('${e.id}')" class="text-indigo-600 hover:underline">수정</button>
-          <button onclick="deleteEp('${e.id}')" class="text-red-500 hover:underline">삭제</button>
-        </div>
-      </div>
-    `).join('') || '<p class="text-sm text-slate-400 col-span-full text-center py-10">등록된 에피소드/복선 메모가 없습니다.</p>';
-  }
-
-  function openEpModal(type) {
-    document.getElementById('epModalTitle').textContent = type === 'manuscript' ? '원고 등록 (HWP 복붙)' : '향후 에피소드 / 복선 등록';
-    ['eId','eNum','eTitle','eSummary','eContent'].forEach(id => document.getElementById(id).value = '');
-    document.getElementById('eType').value = type;
-    updateLiveCharCount();
-    document.getElementById('epModal').classList.remove('hidden');
-  }
-
-  function editEp(id) {
-    const e = episodes.find(x => x.id === id);
-    if (!e) return;
-    document.getElementById('epModalTitle').textContent = e.ep_type === 'manuscript' ? '원고 수정' : '에피소드/복선 수정';
-    document.getElementById('eId').value = e.id;
-    document.getElementById('eType').value = e.ep_type;
-    document.getElementById('eNum').value = e.ep_number || '';
-    document.getElementById('eTitle').value = e.title || '';
-    document.getElementById('eSummary').value = e.summary || '';
-    document.getElementById('eContent').value = e.content || '';
-    updateLiveCharCount();
-    document.getElementById('epModal').classList.remove('hidden');
-  }
-
-  async function saveEp() {
-    const id = document.getElementById('eId').value;
-    const epNumVal = document.getElementById('eNum').value;
-    const payload = {
-      work_id: currentWorkId,
-      ep_type: document.getElementById('eType').value,
-      ep_number: epNumVal ? parseInt(epNumVal, 10) : null,
-      title: document.getElementById('eTitle').value.trim(),
-      summary: document.getElementById('eSummary').value.trim(),
-      content: document.getElementById('eContent').value
-    };
-    if (id) await sb.from('novel_episodes').update(payload).eq('id', id);
-    else await sb.from('novel_episodes').insert(payload);
-    closeModal('epModal');
-    await loadAllWorkData();
-    if (id && payload.ep_type === 'manuscript') viewManuscript(id);
-  }
-
-  async function togglePlanDone(id, checked) {
-    await sb.from('novel_episodes').update({ is_resolved: checked }).eq('id', id);
-    await loadAllWorkData();
-  }
-
-  async function deleteEp(id) {
-    if (!confirm('삭제하시겠습니까?')) return;
-    if (selectedMsId === id) selectedMsId = null;
-    await sb.from('novel_episodes').delete().eq('id', id);
-    await loadAllWorkData();
-  }
-
-  // 5. 프리보드 관계도
-  function renderBoard() {
-    const opts = '<option value="">인물 선택</option>' + chars.map(c => `<option value="${c.id}">${c.name} (${c.faction || '무소속'})</option>`).join('');
-    document.getElementById('relSource').innerHTML = opts;
-    document.getElementById('relTarget').innerHTML = opts;
-
-    const nodesEl = document.getElementById('boardNodes');
-    nodesEl.innerHTML = chars.map(c => `
-      <div id="node-${c.id}" data-id="${c.id}" style="left:${c.board_x || 100}px; top:${c.board_y || 100}px;"
-        class="char-node absolute w-40 bg-white rounded-xl p-2.5 shadow-md border-2 border-slate-700 hover:border-indigo-600">
-        <div class="text-[10px] font-bold text-indigo-600 truncate">${c.faction || '무소속'} ${c.role ? '· ' + c.role : ''}</div>
-        <div class="text-sm font-bold text-slate-900 truncate">${c.name}</div>
-        <div class="text-[11px] text-slate-500 truncate">${c.martial_arts || c.alias || ''}</div>
-      </div>
-    `).join('');
-
-    chars.forEach(c => makeDraggable(document.getElementById('node-' + c.id)));
-    drawLines();
-
-    document.getElementById('relationTags').innerHTML = relations.map(r => {
-      const s = chars.find(c => c.id === r.source_id);
-      const t = chars.find(c => c.id === r.target_id);
-      if (!s || !t) return '';
-      return `<span class="inline-flex items-center gap-1.5 bg-white border px-2.5 py-1 rounded-full shadow-sm">
-        <span class="w-2 h-2 rounded-full" style="background:${r.color}"></span>
-        <b>${s.name}</b> → <b>${t.name}</b> (${r.label || '관계'})
-        <button onclick="deleteRelation('${r.id}')" class="text-red-500 font-bold ml-1">×</button>
-      </span>`;
-    }).join('');
-  }
-
-  function makeDraggable(el) {
-    if (!el) return;
-    let startX, startY, origX, origY;
-    el.addEventListener('pointerdown', (e) => {
-      el.setPointerCapture(e.pointerId);
-      startX = e.clientX;
-      startY = e.clientY;
-      origX = parseFloat(el.style.left) || 0;
-      origY = parseFloat(el.style.top) || 0;
-
-      const onMove = (ev) => {
-        const nx = Math.max(0, origX + (ev.clientX - startX));
-        const ny = Math.max(0, origY + (ev.clientY - startY));
-        el.style.left = nx + 'px';
-        el.style.top = ny + 'px';
-        const c = chars.find(x => x.id === el.dataset.id);
-        if (c) { c.board_x = nx; c.board_y = ny; }
-        drawLines();
-      };
-      const onUp = () => {
-        el.removeEventListener('pointermove', onMove);
-        el.removeEventListener('pointerup', onUp);
-      };
-      el.addEventListener('pointermove', onMove);
-      el.addEventListener('pointerup', onUp);
-    });
-  }
-
-  function drawLines() {
-    const svg = document.getElementById('boardSvg');
-    const defs = svg.querySelector('defs').outerHTML;
-    const lines = relations.map(r => {
-      const s = chars.find(c => c.id === r.source_id);
-      const t = chars.find(c => c.id === r.target_id);
-      if (!s || !t) return '';
-      const x1 = (s.board_x || 100) + 80;
-      const y1 = (s.board_y || 100) + 34;
-      const x2 = (t.board_x || 100) + 80;
-      const y2 = (t.board_y || 100) + 34;
-      const mx = (x1 + x2) / 2;
-      const my = (y1 + y2) / 2;
-      return `
-        <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${r.color || '#64748b'}" stroke-width="2.5" marker-end="url(#arrow)" />
-        ${r.label ? `<rect x="${mx - 28}" y="${my - 10}" width="56" height="18" rx="4" fill="white" stroke="${r.color}" stroke-width="1" />
-        <text x="${mx}" y="${my + 3}" font-size="11" font-weight="bold" fill="${r.color}" text-anchor="middle">${escapeHtml(r.label)}</text>` : ''}
-      `;
-    }).join('');
-    svg.innerHTML = defs + lines;
-  }
-
-  async function addRelation() {
-    const source_id = document.getElementById('relSource').value;
-    const target_id = document.getElementById('relTarget').value;
-    const label = document.getElementById('relLabel').value.trim();
-    const color = document.getElementById('relColor').value;
-    if (!source_id || !target_id || source_id === target_id) return alert('서로 다른 두 인물을 선택하세요.');
-    await sb.from('novel_relations').insert({ work_id: currentWorkId, source_id, target_id, label, color });
-    document.getElementById('relLabel').value = '';
-    await loadAllWorkData();
-  }
-
-  async function deleteRelation(id) {
-    await sb.from('novel_relations').delete().eq('id', id);
-    await loadAllWorkData();
-  }
-
-  async function saveBoardPositions() {
-    for (const c of chars) {
-      await sb.from('novel_characters').update({ board_x: c.board_x, board_y: c.board_y }).eq('id', c.id);
-    }
-    alert('프리보드 인물 배치가 저장되었습니다.');
-  }
-
-  // 6. 무협 Reference (공통 고증 서재)
-  async function loadRefs() {
-    const { data, error } = await sb.from('novel_references').select('*').order('created_at', { ascending: true });
-    if (!error) {
-      refs = data || [];
-      renderRefs();
-    }
-  }
-
-  function renderRefs() {
-    const q = document.getElementById('refSearch').value.trim().toLowerCase();
-    const cat = document.getElementById('refCatFilter').value;
-    const filtered = refs.filter(r => {
-      if (cat && r.category !== cat) return false;
-      return !q || `${r.category} ${r.sub_category} ${r.title} ${r.content}`.toLowerCase().includes(q);
-    });
-    document.getElementById('refCount').textContent = `총 ${filtered.length}개 묶음`;
-    document.getElementById('refList').innerHTML = filtered.map(r => {
-      const isSelected = r.id === selectedRefId;
-      const snippet = getSnippetHtml(r.content, q);
-      return `
-        <div onclick="viewRef('${r.id}')" class="cursor-pointer p-3 rounded-xl border transition ${isSelected ? 'bg-indigo-50 border-indigo-500 ring-1 ring-indigo-500' : 'bg-white hover:bg-slate-50 border-slate-200'}">
-          <div class="flex items-center gap-1.5 mb-1">
-            <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800">${r.category}</span>
-            ${r.sub_category ? `<span class="text-[11px] text-slate-500">${r.sub_category}</span>` : ''}
-          </div>
-          <div class="font-bold text-xs text-slate-900 line-clamp-1">${escapeHtml(r.title)}</div>
-          ${snippet ? `<p class="text-[11px] text-slate-700 bg-amber-50 border border-amber-200/70 rounded px-2 py-1 mt-1.5">${snippet}</p>` : ''}
-        </div>
-      `;
-    }).join('') || '<p class="text-xs text-slate-400 text-center py-8">일치하는 레퍼런스가 없습니다.</p>';
-
-    if (q && filtered.length > 0 && (!selectedRefId || !filtered.find(x => x.id === selectedRefId))) {
-      viewRef(filtered[0].id);
-    }
-  }
-
-  function viewRef(id) {
-    const r = refs.find(x => x.id === id);
-    if (!r) return;
-    selectedRefId = id;
-    const q = document.getElementById('refSearch').value.trim();
-    let bodyHtml = escapeHtml(r.content || '');
-    if (q) {
-      const re = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
-      bodyHtml = bodyHtml.replace(re, '<mark class="search-hit active-hit">$1</mark>');
-    }
-    document.getElementById('refViewer').innerHTML = `
-      <div class="flex justify-between items-start gap-2 border-b pb-3 mb-3">
-        <div>
-          <span class="text-xs font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800">${r.category} ${r.sub_category ? '· ' + r.sub_category : ''}</span>
-          <h3 class="text-base font-bold text-slate-900 mt-1.5">${escapeHtml(r.title)}</h3>
-        </div>
-        <div class="flex gap-1.5 text-xs shrink-0">
-          <button onclick="editRef('${r.id}')" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded">수정</button>
-          <button onclick="deleteRef('${r.id}')" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded">삭제</button>
-        </div>
-      </div>
-      <div id="refBodyScroll" class="text-xs text-slate-800 whitespace-pre-line leading-6 max-h-[62vh] overflow-y-auto pr-2">${bodyHtml}</div>
-    `;
-    if (q) {
-      setTimeout(() => {
-        const container = document.getElementById('refBodyScroll');
-        const hit = container ? container.querySelector('mark.search-hit') : null;
-        if (hit && container) {
-          container.scrollTop = Math.max(0, (hit.offsetTop - container.offsetTop) - container.clientHeight / 2);
-        }
-      }, 30);
-    }
-  }
-
-  function openRefModal() {
-    document.getElementById('refModalTitle').textContent = '무협 Reference 등록';
-    ['rId','rSub','rTitle','rContent'].forEach(id => document.getElementById(id).value = '');
-    document.getElementById('refModal').classList.remove('hidden');
-  }
-
-  function editRef(id) {
-    const r = refs.find(x => x.id === id);
-    if (!r) return;
-    document.getElementById('refModalTitle').textContent = '무협 Reference 수정';
-    document.getElementById('rId').value = r.id;
-    document.getElementById('rCat').value = r.category;
-    document.getElementById('rSub').value = r.sub_category || '';
-    document.getElementById('rTitle').value = r.title || '';
-    document.getElementById('rContent').value = r.content || '';
-    document.getElementById('refModal').classList.remove('hidden');
-  }
-
-  async function saveRef() {
-    const id = document.getElementById('rId').value;
-    const payload = {
-      category: document.getElementById('rCat').value,
-      sub_category: document.getElementById('rSub').value.trim(),
-      title: document.getElementById('rTitle').value.trim(),
-      content: document.getElementById('rContent').value
-    };
-    if (!payload.title) return alert('제목을 입력하세요.');
-    if (id) await sb.from('novel_references').update(payload).eq('id', id);
-    else await sb.from('novel_references').insert(payload);
-    closeModal('refModal');
-    await loadRefs();
-  }
-
-  async function deleteRef(id) {
-    if (!confirm('이 레퍼런스를 삭제하시겠습니까?')) return;
-    if (selectedRefId === id) selectedRefId = null;
-    await sb.from('novel_references').delete().eq('id', id);
-    await loadRefs();
-  }
-
-  function escapeHtml(str) {
-    return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
-  }
-  let isEpFullscreen = false;
-  function toggleEpFullscreen() {
-    const box = document.getElementById('epModalBox');
-    const btn = document.getElementById('epExpandBtn');
-    isEpFullscreen = !isEpFullscreen;
-    if (isEpFullscreen) {
-      box.style.width = '96vw';
-      box.style.height = '94vh';
-      btn.textContent = '🗗 기본 크기';
-    } else {
-      box.style.width = '720px';
-      box.style.height = '640px';
-      btn.textContent = '⛶ 넓게 쓰기';
-    }
-  }
-</script>
-</body>
-</html>
